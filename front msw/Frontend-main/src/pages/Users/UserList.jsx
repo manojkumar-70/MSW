@@ -396,6 +396,7 @@ function UserList({ onEdit }) {
                   <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>Phone</TableCell>
                   <TableCell>Role</TableCell>
                   <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>Department</TableCell>
+                  <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>Section</TableCell>
                   <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>Semester</TableCell>
                   <TableCell>Actions</TableCell>
                 </TableRow>
@@ -483,6 +484,7 @@ function UserList({ onEdit }) {
                           />
                         </TableCell>
                         <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>{user.department || "N/A"}</TableCell>
+                        <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>{user.section || user.profile?.section || "N/A"}</TableCell>
                         <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>{user.sem || "N/A"}</TableCell>
                         <TableCell>
                           <IconButton onClick={(event) => handleClick(event, user)}>
