@@ -357,7 +357,7 @@ const Attendance = () => {
       )}
 
       {classAttendance.length > 0 && (
-        <Paper sx={{ p: 2, mt: 3 }}>
+        <Box sx={{ p: 2, mt: 3, border: "1px solid", borderColor: "divider", borderRadius: 2 }}>
           <Typography variant="h6" fontWeight={700} mb={1.5}>
             Class Attendance (Marked by Faculty)
           </Typography>
@@ -387,7 +387,7 @@ const Attendance = () => {
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
+        </Box>
       )}
     </Container>
   );
