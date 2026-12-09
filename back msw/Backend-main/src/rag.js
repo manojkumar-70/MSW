@@ -5,7 +5,9 @@ import 'dotenv/config';
 
 const mongoUri = process.env.MONGODB_URI2 || process.env.MONGODB_URI;
 const mongoClient = mongoUri ? new MongoClient(mongoUri) : null;
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const openai = process.env.OPENAI_API_KEY
+  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+  : null;
 
 export async function semanticSearch(queryText) {
   await mongoClient.connect();
