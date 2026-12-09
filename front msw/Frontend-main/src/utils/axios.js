@@ -16,7 +16,7 @@ const stopLoadingIfTracked = (config) => {
 };
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL: import.meta.env.VITE_API_URL || "https://msw-2.onrender.com/api",
   withCredentials: true,
 });
 

@@ -1,5 +1,5 @@
-export const BASE_URL = import.meta.env.VITE_API_URL;
-export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL;
+export const BASE_URL = import.meta.env.VITE_API_URL || "https://msw-2.onrender.com/api";
+export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "https://msw-2.onrender.com";
 
 // LAYOUT
 // ----------------------------------------------------------------------
