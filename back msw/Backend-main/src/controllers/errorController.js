@@ -47,6 +47,7 @@ const sendErrorProd = (err, res) => {
     //Programming error or other unknown error : don't leak error details
   } else {
     //1) Log error
+    console.error("PROD ERROR:", err);
     logger.error(`ERROR 💥  ${err}`);
 
     //2) Send generic message
