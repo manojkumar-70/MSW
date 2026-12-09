@@ -1,7 +1,4 @@
 # MSW Frontend
-
-![MSW app logo](public/logo.jpeg)
-
 MSW Frontend is the user interface layer of the MSW mentoring platform. It enables admins, faculty, mentors, and students to collaborate through one system for academic tracking, communication, and guidance workflows.
 
 ## Project Report
