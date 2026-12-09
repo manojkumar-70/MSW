@@ -13,7 +13,7 @@ import { Link as RouterLink, useLocation } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
 import { buildBrandedMailto } from "../utils/mailto";
 
-const logo = "/apple-touch-icon.png";
+const logo = "/logo.svg";
 
 const commonLinks = [
   { label: "Settings", to: "/settings" },

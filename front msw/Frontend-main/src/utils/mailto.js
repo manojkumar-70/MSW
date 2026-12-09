@@ -1,4 +1,4 @@
-export const APPLE_LOGO_PATH = "/apple-touch-icon.png";
+export const APPLE_LOGO_PATH = "/logo.svg";
 
 const getAbsoluteLogoUrl = () => {
   if (typeof window === "undefined") {

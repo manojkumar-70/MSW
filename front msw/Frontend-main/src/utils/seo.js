@@ -7,7 +7,7 @@ export const buildCanonicalUrl = (pathname = "/") => {
 
 export const toAbsoluteUrl = (urlOrPath) => {
   if (!urlOrPath) {
-    return `${SITE_URL}/apple-touch-icon.png`;
+    return `${SITE_URL}/logo.svg`;
   }
 
   if (/^https?:\/\//i.test(urlOrPath)) {

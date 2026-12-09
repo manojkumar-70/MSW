@@ -19,7 +19,7 @@ const Page = forwardRef(
       meta,
       description = DEFAULT_DESCRIPTION,
       canonicalPath = "/",
-      image = "/logo.jpeg",
+      image = "/logo.svg",
       type = "website",
       keywords = "",
       noIndex = false,
