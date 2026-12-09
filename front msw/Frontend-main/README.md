@@ -64,17 +64,6 @@ Mentoring and student performance processes are often distributed across spreads
 
 The MSW Frontend provides an organized, role-aware experience that reduces manual overhead and improves data visibility across mentoring teams. It serves as the interaction layer for daily institutional mentoring operations.
 
-## Contributors
-
-- shovan-mondal
-- SUJAY-HK
-- Kulsum06
-- Sai-Emani25
-- monu564100
-- vsuryacharan
-- advitha24
-- Kethanvr
-
 See [contribute.md](contribute.md) for contribution standards.
 
 ## Doubts or Support
