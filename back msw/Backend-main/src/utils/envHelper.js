@@ -5,7 +5,7 @@
 export const getGeminiApiKey = () => {
   const apiKey = process.env.GOOGLE_GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("Google Gemini API key (GOOGLE_GEMINI_API_KEY) is not set in environment variables");
+    return "";
   }
   return apiKey;
 };
