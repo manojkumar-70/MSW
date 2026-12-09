@@ -1,4 +1,8 @@
-export const BASE_URL = import.meta.env.VITE_API_URL || "https://msw-2.onrender.com/api";
+const rawApiUrl = import.meta.env.VITE_API_URL || "https://msw-2.onrender.com/api";
+export const BASE_URL =
+  rawApiUrl === "/api" || rawApiUrl.endsWith("/api")
+    ? rawApiUrl
+    : `${rawApiUrl.replace(/\/+$/, "")}/api`;
 export const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "https://msw-2.onrender.com";
 
 // LAYOUT
