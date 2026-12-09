@@ -3,7 +3,8 @@ import { MongoClient } from 'mongodb';
 import OpenAI from 'openai';
 import 'dotenv/config';
 
-const mongoClient = new MongoClient(process.env.MONGODB_URI2);
+const mongoUri = process.env.MONGODB_URI2 || process.env.MONGODB_URI;
+const mongoClient = mongoUri ? new MongoClient(mongoUri) : null;
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 export async function semanticSearch(queryText) {
