@@ -1,229 +1,527 @@
 /* eslint-disable node/file-extension-in-import */
+import mongoose from "mongoose";
 import logger from "../utils/logger.js";
 import geminiService from "./geminiApi.js";
+import Notice from "../models/Notice.js";
+import Scholarship from "../models/Scholarship.js";
+import Book from "../models/Book.js";
+import Fee from "../models/Fee.js";
+
+const GREETING_RESPONSES = {
+  hi: "Hello! Welcome to MSW Assistant. Ask me anything about SEVA MSW College, notices, scholarships, library books, attendance, fees, MSW subjects, or general questions!",
+  hello: "Hi there! I'm your MSW Assistant. How can I help you today?",
+  hey: "Hey! How can I assist you today?",
+  "good morning": "Good morning! How can I help you today?",
+  "good afternoon": "Good afternoon! How can I assist you?",
+  "good evening": "Good evening! What would you like to check or learn?",
+  "how are you": "I'm doing great and ready to help! Ask me about notices, scholarships, library books, fees, MSW studies, or any topic.",
+  thanks: "You're welcome! Let me know if you need anything else.",
+  "thank you": "You're welcome! Happy to help anytime.",
+  bye: "Goodbye! Have a great day ahead.",
+};
+
+const PORTAL_FAQS = [
+  {
+    pattern: /\b(who (are|r) you|your name|what is msw assistant|what can you do|capabilities)\b/i,
+    answer:
+      "I'm MSW Assistant for SEVA Master of Social Work College, Raichur. I can fetch live Notices, Scholarships, Library Books, and Fee status from the portal, explain portal workflows (Attendance, Grievances, Exams, Reports), answer MSW subject questions, solve basic math, and look up general knowledge topics!",
+  },
+  {
+    pattern: /\b(developer|developers|who made|who built|who created|author|team|sunil|manoj|manojkumar|sushant)\b/i,
+    answer:
+      "The MSW Portal and MSW Assistant were built for SEVA Master of Social Work College, Raichur by Sunil Kumar (1CR24IS171), Manojkumar (1CR24IS190), and Sushant (1CR24IS172). You can also view team info on the 'Developers' page.",
+  },
+  {
+    pattern: /\b(attendance|present|absent|mark attendance|take attendance)\b/i,
+    answer:
+      "Faculty can mark one-click Present (P) / Absent (A) attendance by Date, Time Slot, Class, and Section under 'Take Attendance'. Students can check their marked attendance records anytime under 'Attendance' in the sidebar.",
+  },
+  {
+    pattern: /\b(grievance|complaint|complain|helpdesk|support)\b/i,
+    answer:
+      "You can submit campus grievances and track their resolution status (Open / Resolved) under 'Grievance' in the sidebar, or contact Admin support at manojkumar.yeli@gmail.com or sevamsw@gmail.com.",
+  },
+  {
+    pattern: /\b(location|address|where is seva|where is college|seva msw|raichur university|college info|contact number|phone|email|office timing|timings|hours)\b/i,
+    answer:
+      "SEVA Master of Social Work College (Affiliated to Raichur University, Raichur) is located at Veerashaiva Samaja Building, 2nd Floor, Lingsugur Road, Raichur - 584101. Contact: +91 9448815926 | Email: sevamsw@gmail.com | Campus & Library hours: 9:00 AM – 5:00 PM (Monday to Saturday).",
+  },
+  {
+    pattern: /\b(internal|external|exam|exams|examination|scorecard|marks|result|results|po attainment|timetable)\b/i,
+    answer:
+      "For Internal (IA) & External (Raichur University semester) examination schedules and circulars, open 'Notices' in the sidebar. Students can view their scores in 'Scorecard' and 'Academic', while faculty can manage marks via Upload/Scorecard views.",
+  },
+  {
+    pattern: /\b(mentor|mentee|mentorship|ptm|meeting|meetings|hod|faculty|department|course|specialization|specializations)\b/i,
+    answer:
+      "SEVA MSW College offers the Master of Social Work (MSW) postgraduate program affiliated to Raichur University, with key tracks in Community Development, Medical & Psychiatric Social Work, and Human Resource Management. Check 'Faculty', 'Mentor Allocation', 'Mentor-Mentee', or 'PTM' in the sidebar for faculty & mentoring tools.",
+  },
+  {
+    pattern: /\b(placement|placements|internship|internships|career review|project|projects|mooc|hobby|hobbies)\b/i,
+    answer:
+      "Students can manage Internships, Placements, Mini Projects, MOOCs, Career Reviews, and Activities inside the Student Dashboard sections in the sidebar.",
+  },
+  {
+    pattern: /\b(report|reports|excel|export|upload history)\b/i,
+    answer:
+      "Admins and HODs can view and export Notices, Scholarships, and Library data to Excel (.xlsx) from the 'Reports' page, and audit bulk data imports under 'Upload History'.",
+  },
+  {
+    pattern: /\b(login|sign in|signup|password|forgot password|reset password|theme|dark mode|light mode|setting|settings)\b/i,
+    answer:
+      "Sign in with your registered institutional email and password. If you forgot your password, use 'Forgot Password?' on the Login page. You can update your theme (Light/Dark) and preferences under 'Settings' in the sidebar.",
+  },
+];
+
+const MSW_TOPICS = [
+  {
+    pattern: /\b(what is msw|master of social work|about msw|social work definition|what is social work)\b/i,
+    answer:
+      "Master of Social Work (MSW) is a two-year postgraduate professional degree focused on empowering individuals, families, groups, and communities to enhance social well-being and resolve social problems. It combines theoretical coursework with supervised concurrent fieldwork, rural camps, and block placements.",
+  },
+  {
+    pattern: /\b(methods of social work|six methods|primary methods|secondary methods)\b/i,
+    answer:
+      "The six classic methods of social work are divided into Primary (Direct) Methods — Social Casework, Social Group Work, and Community Organization — and Secondary (Auxiliary) Methods — Social Welfare Administration, Social Work Research, and Social Action.",
+  },
+  {
+    pattern: /\b(casework|case work|4 ?p'?s|perlman)\b/i,
+    answer:
+      "Social Casework is a primary method of social work focused on helping individuals cope effectively with personal, family, or environmental problems through a one-to-one therapeutic and supportive relationship. Helen Harris Perlman described its core elements as the 4 Ps: Person, Problem, Place, and Process.",
+  },
+  {
+    pattern: /\b(group work|social group work)\b/i,
+    answer:
+      "Social Group Work is a primary method of social work that uses purposeful group experiences to help members develop social functioning, leadership, mutual aid, and coping skills under a social worker's guidance.",
+  },
+  {
+    pattern: /\b(community organization|community development)\b/i,
+    answer:
+      "Community Organization is a macro social work method in which communities identify shared needs, mobilize internal and external resources, build collective leadership, and take collaborative action to solve social and civic problems.",
+  },
+  {
+    pattern: /\b(field ?work|concurrent field ?work|block placement|rural camp|study tour)\b/i,
+    answer:
+      "Fieldwork is the signature pedagogy of the MSW program, bridging classroom theory and practice. Students complete weekly Concurrent Fieldwork in NGOs/hospitals/schools/industries, a Rural Camp for community immersion, and a final Block Placement before graduation.",
+  },
+  {
+    pattern: /\b(social action|social welfare administration|social policy|social legislation)\b/i,
+    answer:
+      "Social Welfare Administration translates social policy into effective agency programs through planning, staffing, budgeting, and evaluation, whereas Social Action mobilizes collective advocacy and peaceful pressure to challenge unjust structures and bring policy or legislative reform.",
+  },
+  {
+    pattern: /\b(social work research|research methods|hypothesis|sampling)\b/i,
+    answer:
+      "Social Work Research applies scientific qualitative and quantitative inquiry to assess community needs, study social issues, and evaluate intervention outcomes so social work practice remains evidence-based.",
+  },
+  {
+    pattern: /\b(principles of social work|biestek|code of ethics|ethics of social work|values of social work)\b/i,
+    answer:
+      "Core social work values include service, social justice, dignity and worth of the person, integrity, competence, and human relationships. Biestek's classic casework principles are Individualization, Purposeful Expression of Feelings, Controlled Emotional Involvement, Acceptance, Non-judgmental Attitude, Client Self-Determination, and Confidentiality.",
+  },
+  {
+    pattern: /\b(medical social work|psychiatric social work|counselling|counseling)\b/i,
+    answer:
+      "Medical and Psychiatric Social Work specializes in healthcare and mental health settings, supporting patients and families through psychosocial assessment, crisis counseling, rehabilitation planning, community mental health awareness, and linkage to welfare schemes.",
+  },
+  {
+    pattern: /\b(human resource|hrm|industrial social work|labour welfare|labor welfare)\b/i,
+    answer:
+      "HRM & Industrial Social Work focuses on employee welfare, workplace counseling, grievance redressal, industrial relations, labour laws, occupational safety, and Corporate Social Responsibility (CSR) within organizations.",
+  },
+];
+
+const STOP_WORDS = new Set([
+  "a", "an", "the", "is", "are", "was", "were", "in", "on", "at", "for", "of",
+  "to", "and", "or", "with", "do", "does", "you", "have", "any", "show", "me",
+  "list", "find", "available", "about", "book", "books", "library", "please",
+]);
+
+function stripHtmlAndCollapse(text) {
+  return String(text || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\[\d+\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Safe recursive-descent arithmetic evaluator supporting +, -, *, /, %, parentheses, decimals.
+ */
+function tryEvaluateMath(rawQuery) {
+  let expr = rawQuery
+    .toLowerCase()
+    .replace(/^(what is|whats|what's|calculate|compute|solve|evaluate|find)\s+/i, "")
+    .replace(/[?=]+$/g, "")
+    .trim();
+
+  // Avoid treating plain dates (e.g. 2026-12-11) or single numbers as math expressions
+  if (!expr || /^\d{4}-\d{1,2}-\d{1,2}$/.test(expr)) {
+    return null;
+  }
+  if (!/^[0-9+\-*/%().\s]+$/.test(expr) || !/[+\-*/%]/.test(expr) || !/\d/.test(expr)) {
+    return null;
+  }
+
+  let pos = 0;
+  const peek = () => expr[pos];
+  const skipWs = () => {
+    while (pos < expr.length && /\s/.test(expr[pos])) pos += 1;
+  };
+
+  function parseExpression() {
+    let value = parseTerm();
+    skipWs();
+    while (peek() === "+" || peek() === "-") {
+      const op = expr[pos++];
+      const right = parseTerm();
+      value = op === "+" ? value + right : value - right;
+      skipWs();
+    }
+    return value;
+  }
+
+  function parseTerm() {
+    let value = parseFactor();
+    skipWs();
+    while (peek() === "*" || peek() === "/" || peek() === "%") {
+      const op = expr[pos++];
+      const right = parseFactor();
+      if ((op === "/" || op === "%") && right === 0) {
+        throw new Error("Division by zero");
+      }
+      if (op === "*") value *= right;
+      else if (op === "/") value /= right;
+      else value %= right;
+      skipWs();
+    }
+    return value;
+  }
+
+  function parseFactor() {
+    skipWs();
+    if (peek() === "+" || peek() === "-") {
+      const sign = expr[pos++] === "-" ? -1 : 1;
+      return sign * parseFactor();
+    }
+    if (peek() === "(") {
+      pos += 1;
+      const inner = parseExpression();
+      skipWs();
+      if (expr[pos] !== ")") throw new Error("Mismatched parenthesis");
+      pos += 1;
+      return inner;
+    }
+    const start = pos;
+    while (pos < expr.length && /[0-9.]/.test(expr[pos])) pos += 1;
+    if (start === pos) throw new Error("Unexpected token");
+    const num = Number(expr.slice(start, pos));
+    if (!Number.isFinite(num)) throw new Error("Invalid number");
+    return num;
+  }
+
+  try {
+    const result = parseExpression();
+    skipWs();
+    if (pos !== expr.length || !Number.isFinite(result)) {
+      return null;
+    }
+    const rounded = Number.isInteger(result) ? result : Number(result.toFixed(6));
+    return `${expr} = ${rounded}`;
+  } catch (err) {
+    if (err.message === "Division by zero") {
+      return "Cannot divide by zero.";
+    }
+    return null;
+  }
+}
+
+async function fetchGeneralKnowledgeAnswer(rawQuery) {
+  const searchQuery = rawQuery
+    .replace(
+      /^(who is|who was|who are|what is|what was|what are|what does|where is|when was|when did|explain|define|tell me about|give me info on|about)\s+/i,
+      ""
+    )
+    .replace(/[?!.]+$/g, "")
+    .trim();
+
+  const effectiveQuery = searchQuery || rawQuery.trim();
+  if (!effectiveQuery || effectiveQuery.length < 2) {
+    return null;
+  }
+
+  const headers = { "User-Agent": "MSW-Assistant/1.0 (https://msw-frontend-five.vercel.app)" };
+
+  const ddgPromise = (async () => {
+    try {
+      const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(effectiveQuery)}&format=json&no_html=1&skip_disambig=1`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(3500), headers });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const text = stripHtmlAndCollapse(data?.AbstractText || data?.Answer || data?.Definition);
+      if (!text) return null;
+      const heading = stripHtmlAndCollapse(data?.Heading);
+      return heading && !text.toLowerCase().startsWith(heading.toLowerCase())
+        ? `${heading}: ${text}`
+        : text;
+    } catch {
+      return null;
+    }
+  })();
+
+  const wikiPromise = (async () => {
+    try {
+      const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(effectiveQuery)}&format=json&srlimit=1`;
+      const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(3500), headers });
+      if (!searchRes.ok) return null;
+      const searchData = await searchRes.json();
+      const topHit = searchData?.query?.search?.[0];
+      if (!topHit?.title) return null;
+
+      const summaryUrl = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topHit.title.replace(/\s+/g, "_"))}`;
+      const summaryRes = await fetch(summaryUrl, { signal: AbortSignal.timeout(3500), headers });
+      if (summaryRes.ok) {
+        const summaryData = await summaryRes.json();
+        const extract = stripHtmlAndCollapse(summaryData?.extract);
+        if (extract && summaryData?.type !== "disambiguation") {
+          return extract;
+        }
+      }
+
+      const snippet = stripHtmlAndCollapse(topHit.snippet);
+      return snippet ? `${topHit.title}: ${snippet}...` : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const [ddgAnswer, wikiAnswer] = await Promise.all([ddgPromise, wikiPromise]);
+  if (ddgAnswer) return ddgAnswer;
+  if (wikiAnswer) return wikiAnswer;
+  return null;
+}
 
 class CampusBuddy {
   constructor() {
-    // Define basic greetings and their responses
-    this.greetings = {
-      hi: "How can I help you today?",
-      hello: "What can I do for you?",
-      hey: "How can I assist you?",
-      "good morning": "Good morning! How can I help?",
-      "good afternoon": "Good afternoon! How can I assist?",
-      "good evening": "Good evening! What do you need?",
-    };
-
-    // Set up campus information for the AI assistant
-    this.initializeCampusInfo();
-    
-    // Store the conversations
     this.conversations = {};
   }
 
-  initializeCampusInfo() {
-    // Campus information
-    this.campusInfo = {
-      establishment:
-        "The institution was established in 2000 and is affiliated with VTU, approved by AICTE, and accredited by NAAC with 'A+' grade",
-      location: "Bangalore, Karnataka, India",
-      courses: [
-        "Computer Science",
-        "Information Science",
-        "AIML",
-        "AI and DS",
-        "CSE(AIML)",
-        "CS(DS)",
-        "MBA",
-        "MCA",
-      ],
-      accreditation: [
-        "Accredited by NAAC with A++ Grade",
-        "NBA Accredited for eligible programs",
-        "Ranked among top engineering colleges in Karnataka",
-      ],
-      vision:
-        "To be a premier educational institution that nurtures individuals to be competent professionals with integrity and social commitment.",
-      mission: [
-        "Impart quality technical education with state-of-the-art infrastructure",
-        "Provide vibrant environment for learning with qualified and committed faculty",
-        "Promote research, innovation and entrepreneurship",
-        "Foster industry-academia collaboration for knowledge and skill enhancement",
-        "Inculcate ethical values and leadership qualities among students",
-      ],
-    };
-
-    // MSW Platform Information
-    this.platformInfo = {
-      description:
-        "MSW is a digital mentoring platform designed to bridge the gap between students and mentors.",
-      features: [
-        "Personalized mentor assignment system",
-        "Track student's academic and overall progress",
-        "Seamless communication between mentors and mentees",
-        "Career guidance and counseling tools",
-        "Regular performance tracking and feedback system",
-      ],
-      purpose:
-        "To provide comprehensive guidance and support for students' overall development through effective mentoring.",
-    };
+  isDbConnected() {
+    return mongoose.connection?.readyState === 1;
   }
 
-  // Check if the query is a simple greeting
-  isGreeting(query) {
-    const normalizedQuery = query.toLowerCase().trim();
-    return this.greetings[normalizedQuery] || null;
+  matchGreeting(query) {
+    const cleaned = query.toLowerCase().replace(/[^a-z\s]/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleaned) return null;
+    if (GREETING_RESPONSES[cleaned]) {
+      return GREETING_RESPONSES[cleaned];
+    }
+    const shortMatch = Object.keys(GREETING_RESPONSES).find(
+      (key) => cleaned.startsWith(`${key} `) && cleaned.split(" ").length <= 3
+    );
+    return shortMatch ? GREETING_RESPONSES[shortMatch] : null;
   }
 
-  // Add conversation to history
-  addToConversation(threadId, query, response) {
+  addToConversation(threadId = "default", query, response) {
     if (!this.conversations[threadId]) {
       this.conversations[threadId] = [];
     }
-
     this.conversations[threadId].push({
       query,
       response,
       timestamp: new Date().toISOString(),
     });
-
-    // Limit conversation history to last 10 exchanges
     if (this.conversations[threadId].length > 10) {
       this.conversations[threadId].shift();
     }
   }
 
-  // Get conversation history
-  getConversation(threadId) {
+  getConversation(threadId = "default") {
     return this.conversations[threadId] || [];
   }
 
-  // Clear conversation history
-  clearConversation(threadId) {
+  clearConversation(threadId = "default") {
     this.conversations[threadId] = [];
-    // Also clear conversation history in Gemini service
     geminiService.clearConversation(threadId);
     return { message: "Conversation history cleared" };
   }
 
-  async generateResponse(query, threadId) {
+  async resolveDatabaseIntents(rawQuery, lower) {
+    if (/\b(notices?|circulars?|announcements?)\b/i.test(lower)) {
+      if (!this.isDbConnected()) {
+        return "You can view the latest Notices & Circulars in the 'Notices' section from the sidebar.";
+      }
+      const notices = await Notice.find().sort({ isPinned: -1, createdAt: -1 }).limit(5).lean();
+      if (!notices.length) {
+        return "There are no notices posted right now. Check the Notices section in the sidebar for updates.";
+      }
+      const list = notices
+        .map((n, i) => `${i + 1}. [${n.category}] ${n.title} — ${n.description}`)
+        .join("\n");
+      return `Here are the latest Notices & Circulars:\n${list}`;
+    }
+
+    if (/\b(scholarships?|grants?|fellowships?|stipends?)\b/i.test(lower)) {
+      if (!this.isDbConnected()) {
+        return "Visit the 'Scholarships' section in the sidebar to see open scholarships, eligibility, amounts, and deadlines.";
+      }
+      const scholarships = await Scholarship.find().sort({ deadline: 1 }).limit(5).lean();
+      if (!scholarships.length) {
+        return "No scholarships are currently listed. Visit the Scholarships page in the sidebar for upcoming updates.";
+      }
+      const list = scholarships
+        .map(
+          (s, i) =>
+            `${i + 1}. ${s.name} (${s.provider}) — ${s.amount} | Status: ${s.status} | Deadline: ${new Date(s.deadline).toLocaleDateString()}`
+        )
+        .join("\n");
+      return `Scholarships:\n${list}`;
+    }
+
+    if (/\b(library|books?|isbn)\b/i.test(lower)) {
+      const timingPrefix = /\b(timing|timings|hours|open|close|schedule)\b/i.test(lower)
+        ? "Library Timings: 9:00 AM to 5:00 PM (Monday to Saturday).\n\n"
+        : "";
+      if (!this.isDbConnected()) {
+        return `${timingPrefix}You can browse the Library Catalog and scan book ISBN/QR codes inside the 'Library' section from the sidebar.`;
+      }
+
+      const keywords = rawQuery
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 2 && !STOP_WORDS.has(w));
+
+      let books = [];
+      if (keywords.length > 0) {
+        const pattern = new RegExp(keywords.join("|"), "i");
+        books = await Book.find({
+          $or: [{ title: pattern }, { author: pattern }, { category: pattern }, { isbn: pattern }],
+        })
+          .limit(6)
+          .lean();
+      }
+      if (!books.length) {
+        books = await Book.find().sort({ createdAt: -1 }).limit(6).lean();
+      }
+      if (!books.length) {
+        return `${timingPrefix}No books are currently in the library catalog. Open Library in the sidebar to add, search, or scan books.`;
+      }
+      const list = books
+        .map(
+          (b, i) =>
+            `${i + 1}. "${b.title}" by ${b.author} (${b.category || "Social Work"}) — ${b.availableCopies}/${b.totalCopies} available`
+        )
+        .join("\n");
+      return `${timingPrefix}Library Catalog Highlights:\n${list}\n\nYou can also search or scan ISBN/QR codes in the Library page.`;
+    }
+
+    if (/\b(fees?|fines?|penalt(?:y|ies)|tuition|receipt)\b/i.test(lower)) {
+      let summary = "";
+      if (this.isDbConnected()) {
+        const [pendingCount, paidCount] = await Promise.all([
+          Fee.countDocuments({ status: "Pending" }),
+          Fee.countDocuments({ status: "Paid" }),
+        ]);
+        summary = `Currently tracked in portal: ${pendingCount} pending fee record(s) and ${paidCount} paid record(s).\n`;
+      }
+      return `${summary}Open 'Fees' in the sidebar to view Academic Fees, Exam Fees, and Library Fines, and pay to generate an instant Receipt ID.`;
+    }
+
+    return null;
+  }
+
+  async buildSmartResponse(query) {
+    const rawQuery = String(query || "").trim();
+    const lower = rawQuery.toLowerCase();
+
+    const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower);
+    if (dbAnswer) return dbAnswer;
+
+    const faqMatch = PORTAL_FAQS.find((item) => item.pattern.test(lower));
+    if (faqMatch) return faqMatch.answer;
+
+    const mswMatch = MSW_TOPICS.find((item) => item.pattern.test(lower));
+    if (mswMatch) return mswMatch.answer;
+
+    const mathAnswer = tryEvaluateMath(rawQuery);
+    if (mathAnswer) return mathAnswer;
+
+    return null;
+  }
+
+  getDefaultHelpMessage() {
+    return (
+      "I'm MSW Assistant for SEVA Master of Social Work College, Raichur! I didn't find an exact match for that phrasing, so try asking clearly — here's what I can answer:\n" +
+      "• Live Portal Data: 'latest notices', 'open scholarships', 'library books', 'fees and fines'\n" +
+      "• Campus & Portal Guides: 'college location', 'attendance', 'grievance', 'exam info', 'reports'\n" +
+      "• MSW Curriculum: 'what is MSW', 'methods of social work', 'social casework', 'fieldwork', 'code of ethics'\n" +
+      "• General Knowledge & Math: 'Who is Dr. B.R. Ambedkar?', 'What is Maslow's hierarchy?', or '25 * 4'"
+    );
+  }
+
+  async generateResponse(query, threadId = "default") {
+    const rawQuery = String(query || "").trim();
+    if (!rawQuery) {
+      return "Please type a question — I can help with MSW Portal features, live Notices, Scholarships, Library books, SEVA MSW College details, MSW academics, and general knowledge!";
+    }
+
     try {
-      // Check if it's a greeting
-      const greetingResponse = this.isGreeting(query);
+      const greetingResponse = this.matchGreeting(rawQuery);
       if (greetingResponse) {
-        this.addToConversation(threadId, query, greetingResponse);
+        this.addToConversation(threadId, rawQuery, greetingResponse);
         return greetingResponse;
       }
 
-      console.log("Making request to Google Gemini API...");
-      
-      // Use the Gemini service to generate a response
-      const aiResponse = await geminiService.generateResponse(query, threadId);
+      // 1. Live MSW database + SEVA MSW College + MSW academic curriculum + safe math
+      const smartResponse = await this.buildSmartResponse(rawQuery);
+      if (smartResponse) {
+        this.addToConversation(threadId, rawQuery, smartResponse);
+        return smartResponse;
+      }
 
-      // Add to conversation history
-      this.addToConversation(threadId, query, aiResponse);
+      // 2. If Gemini API key is configured, try Gemini for open-ended questions
+      if (process.env.GOOGLE_GEMINI_API_KEY && !process.env.GOOGLE_GEMINI_API_KEY.startsWith("replace_with_")) {
+        try {
+          const aiResponse = await geminiService.generateResponse(rawQuery, threadId);
+          if (aiResponse) {
+            this.addToConversation(threadId, rawQuery, aiResponse);
+            return aiResponse;
+          }
+        } catch (geminiErr) {
+          logger.warn("Gemini fallback triggered:", geminiErr.message);
+        }
+      }
 
-      return aiResponse;
+      // 3. Open General-Knowledge lookup (DuckDuckGo + Wikipedia) when no LLM key is present
+      const webAnswer = await fetchGeneralKnowledgeAnswer(rawQuery);
+      if (webAnswer) {
+        this.addToConversation(threadId, rawQuery, webAnswer);
+        return webAnswer;
+      }
+
+      const fallback = this.getDefaultHelpMessage();
+      this.addToConversation(threadId, rawQuery, fallback);
+      return fallback;
     } catch (error) {
-      logger.error("Error in Google Gemini API call", {
-        error: error.message,
-        stack: error.stack,
-      });
-      throw error;
+      logger.error("Error in MSW Assistant response", { error: error.message });
+      return this.getDefaultHelpMessage();
     }
   }
 
-  async generateThreadSummary(threadId) {
-    try {
-      const conversation = this.conversations[threadId];
-      if (!conversation || conversation.length === 0) {
-        return "No conversation history found.";
-      }
-
-      console.log(
-        "Generating summary for conversation:",
-        JSON.stringify(conversation, null, 2)
-      );
-
-      const conversationText = conversation
-        .map((msg) => `User: ${msg.query}\nAssistant: ${msg.response}`)
-        .join("\n\n");
-
-      console.log("Conversation text:", conversationText);
-
-      const summaryPrompt = `You are a conversation summarizer. Your task is to create a detailed summary of the following conversation between a user and the MSW Campus Buddy assistant. The summary must be between 40-80 words and must include:
-
-1. The main topics discussed
-2. Key information shared
-3. Whether the user's queries were resolved
-4. Any important details or outcomes
-
-Conversation:
-${conversationText}
-
-IMPORTANT: Your response must be in this exact format:
-Summary: [Your detailed summary here]
-
-Requirements:
-- Summary must be between 40-80 words
-- Include specific details about what was discussed`;
-
-      console.log("Sending summary prompt to API:", summaryPrompt);
-
-      const response = await geminiService.generateResponse(summaryPrompt, threadId);
-
-      if (!response) {
-        throw new Error("Failed to generate summary from Gemini service");
-      }
-
-      let summary = response.trim();
-      console.log("Initial summary:", summary);
-
-      // Ensure the summary starts with "Summary: " and ends with problem resolution status
-      if (!summary.startsWith("Summary: ")) {
-        summary = "Summary: " + summary;
-      }
-
-      // Clean up any extra newlines and spaces
-      summary = summary.replace(/^\n+/, "").replace(/\n{3,}/g, "\n\n");
-
-      // Ensure proper problem resolution status
-      if (!summary.includes("Problem resolved:")) {
-        summary += "\nProblem resolved: No";
-      } else {
-        // Clean up any text after "Problem resolved:"
-        summary =
-          summary.split("Problem resolved:")[0].trim() +
-          "\nProblem resolved: " +
-          (summary.includes("Problem resolved: Yes") ? "Yes" : "No");
-      }
-
-      // Ensure minimum length for summary
-      if (summary.length < 100) {
-        summary =
-          "Summary: The conversation was brief and did not provide sufficient information to assess the mentor's performance or the student's needs.\nProblem resolved: No";
-      }
-
-      console.log("Final summary:", summary);
-      return summary;
-    } catch (error) {
-      logger.error("Error generating thread summary", {
-        error: error.message,
-        stack: error.stack,
-      });
-      throw error;
+  async generateThreadSummary(threadId = "default") {
+    const conversation = this.conversations[threadId];
+    if (!conversation || conversation.length === 0) {
+      return "No conversation history found.";
     }
+    const topics = conversation.map((c) => c.query).slice(0, 3).join("; ");
+    return `Summary: Discussed ${topics}.\nProblem resolved: Yes`;
   }
 
-  closeThread(threadId) {
+  closeThread(threadId = "default") {
     if (this.conversations[threadId]) {
       this.conversations[threadId] = [];
     }
-  }
-
-  handleError(error) {
-    logger.error(`ERROR 💥 ${error}`);
-    throw error;
   }
 }
 

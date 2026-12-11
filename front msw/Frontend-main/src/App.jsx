@@ -49,7 +49,7 @@ const StudentDashboard = lazy(() => import("./pages/Faculty/StudentDashboard"));
 const Settings = lazy(() => import("./pages/Settings/Settings"));
 const TYLScorecard = lazy(() => import("./pages/Student/TYLScorecard"));
 const MentorMenteeConversation = lazy(() => import("./pages/MentorMentee/MentorMenteeConversation"));
-const MyChatBot = lazy(() => import("./mychatbot"));
+const CampusBuddy = lazy(() => import("./pages/CampusBuddy/CampusBuddy"));
 const AboutDevelopers = lazy(() => import("./pages/AboutDevelopers"));
 const DeveloperProfile = lazy(() => import("./pages/DeveloperProfile"));
 const Updates = lazy(() => import("./pages/Updates"));
@@ -351,7 +351,7 @@ function App() {
                     path="/campus-buddy"
                     element={
                       <ProtectedRouteWrapper>
-                        <LazyLoadWrapper component={MyChatBot} />
+                        <LazyLoadWrapper component={CampusBuddy} />
                       </ProtectedRouteWrapper>
                     }
                   />

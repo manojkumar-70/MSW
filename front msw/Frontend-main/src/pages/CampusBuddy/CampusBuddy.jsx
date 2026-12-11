@@ -14,8 +14,6 @@ import {
   useTheme,
 } from "@mui/material";
 import AssistantIcon from "@mui/icons-material/Assistant";
-import ConstructionRoundedIcon from "@mui/icons-material/ConstructionRounded";
-import RocketLaunchRoundedIcon from "@mui/icons-material/RocketLaunchRounded";
 import PersonIcon from "@mui/icons-material/Person";
 import SendIcon from "@mui/icons-material/Send";
 import { alpha } from "@mui/material/styles";
@@ -26,25 +24,29 @@ import logger from "../../utils/logger.js";
 const INITIAL_MESSAGES = [
   {
     id: "welcome",
-    body: "Hey, I'm your Campus Buddy. How can I help you today?",
+    body: "Hey, I'm your MSW Assistant. Ask me about notices, scholarships, library books, attendance, fees, or SEVA MSW College!",
     sender: "ai",
   },
 ];
 
 const quickOptions = [
-  "Department Location",
-  "Internal dates",
-  "External Examinations",
-  "Department HOD",
-  "Other question",
+  "Latest Notices",
+  "Scholarships",
+  "Library Books",
+  "Fees & Fines",
+  "College Location",
+  "Exam Info",
+  "MSW Methods",
 ];
 
 const quickOptionPrompts = {
-  "Department Location": "Where is the department located on campus?",
-  "Internal dates": "What is the latest schedule information for the Internal exams?",
-  "External Examinations": "What is the latest information available for External examinations?",
-  "Department HOD": "Who is the HOD of this department? Include name and designation if available.",
-  "Other question": "Please ask your question and I will try to help you.",
+  "Latest Notices": "Show me the latest notices and circulars",
+  "Scholarships": "What scholarships are currently open?",
+  "Library Books": "Which library books are available?",
+  "Fees & Fines": "How do I check and pay my fees or library fines?",
+  "College Location": "Where is SEVA MSW College located and what are the contact details?",
+  "Exam Info": "Where can I check Internal and External examination updates?",
+  "MSW Methods": "What are the methods of social work?",
 };
 
 const CampusBuddyHeader = () => {
@@ -74,10 +76,10 @@ const CampusBuddyHeader = () => {
       </Avatar>
       <Box>
         <Typography variant="h6" sx={{ fontWeight: 800, lineHeight: 1.1 }}>
-          Campus Buddy
+          MSW Assistant
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Your Personal AI Assistant
+          Your Personal Campus Assistant
         </Typography>
       </Box>
     </Box>
@@ -148,8 +150,8 @@ const CampusBuddy = () => {
         },
       ]);
     } catch (error) {
-      logger.error("Error communicating with Campus Buddy:", error);
-      enqueueSnackbar("Error communicating with Campus Buddy. Please try again.", {
+      logger.error("Error communicating with MSW Assistant:", error);
+      enqueueSnackbar("Error communicating with MSW Assistant. Please try again.", {
         variant: "error",
       });
     } finally {
@@ -166,7 +168,7 @@ const CampusBuddy = () => {
 
   const handleQuickOption = (option) => {
     const prompt = quickOptionPrompts[option] || option;
-    setMessageInput(prompt);
+    sendMessage(prompt);
   };
 
   return (
@@ -203,42 +205,29 @@ const CampusBuddy = () => {
                   gap: 0.7,
                 }}
               >
-                <ConstructionRoundedIcon sx={{ fontSize: 18, color: accentColor }} />
-                Campus Buddy is under active development
+                <AssistantIcon sx={{ fontSize: 18, color: accentColor }} />
+                MSW Assistant — SEVA Master of Social Work College, Raichur
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                More features are being rolled out soon. Current build supports quick department, exam, and FAQ assistance.
+                Ask any question about live notices, scholarships, library books, attendance, fees, MSW studies, math, or general topics.
               </Typography>
             </Box>
             <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
               <Chip
                 size="small"
-                icon={<RocketLaunchRoundedIcon />}
-                label="Upcoming: smarter context"
+                label="Live Portal Data"
                 sx={{ borderColor: alpha(accentColor, 0.4) }}
                 variant="outlined"
               />
               <Chip
                 size="small"
-                label="Feature preview"
+                label="MSW & General Q&A"
                 color={isLight ? "primary" : "info"}
                 variant="filled"
               />
             </Stack>
           </Stack>
         </Paper>
-
-        <Alert
-          severity="info"
-          sx={{
-            mb: 1.5,
-            borderRadius: 2,
-            border: `1px solid ${alpha(accentColor, 0.3)}`,
-            bgcolor: alpha(accentColor, isLight ? 0.08 : 0.16),
-          }}
-        >
-          Responses may be refined as new data and features are integrated.
-        </Alert>
 
         <Card
           sx={{

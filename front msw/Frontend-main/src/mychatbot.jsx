@@ -1,37 +1,34 @@
 import React from "react";
 import ChatBot from "react-chatbotify";
 import { askRag } from "./apiCalls.js";
-import { Alert, Box, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
-import ConstructionRoundedIcon from "@mui/icons-material/ConstructionRounded";
-import RocketLaunchRoundedIcon from "@mui/icons-material/RocketLaunchRounded";
+import AssistantIcon from "@mui/icons-material/Assistant";
 
-const DEPARTMENT_OPTIONS = [
-  "Chemistry",
-  "Civil Engineering",
-  "CSE",
-  "ECE",
-  "ISE",
-  "Mathematics",
-  "Mechanical Engineering",
-  "Physics",
-  "MBA",
-  "AI&DS",
-  "AI&ML",
+const PORTAL_OPTIONS = [
+  "Latest Notices",
+  "Scholarships",
+  "Library Books",
+  "Fees & Fines",
+  "Attendance",
+  "Grievance",
+  "SEVA MSW College Location",
 ];
 
-const VTU_OPTIONS = [
-  "1st Sem",
-  "2nd Sem",
-  "3rd Sem",
-  "4th Sem",
-  "5th Sem",
-  "6th Sem",
-  "7th Sem",
-  "8th Sem",
+const EXAM_OPTIONS = [
+  "Internal Assessment (IA)",
+  "External (Raichur University)",
+  "Scorecard & Results",
 ];
 
-const IAT_OPTIONS = ["IAT 1", "IAT 2", "IAT 3"];
+const CURRICULUM_OPTIONS = [
+  "What is MSW?",
+  "Methods of Social Work",
+  "Social Casework",
+  "Social Group Work",
+  "Community Organization",
+  "Fieldwork & Rural Camp",
+];
 
 const getRagResponse = async (prompt) => {
   try {
@@ -111,105 +108,80 @@ const MyChatBot = () => {
   const themes = [{ id: "omen", version: "0.1.0" }];
 
   const helpOptions = [
-    "Department Location",
-    "Internal dates",
-    "External Examinations",
-    "Department HOD",
-    "Other question",
+    "Campus & Portal Info",
+    "MSW Curriculum",
+    "Exam Updates",
+    "Ask Any Question",
   ];
 
   const flow = {
-    ask_department_location: {
-      message: "Please choose the department you want to know about:",
-      options: DEPARTMENT_OPTIONS,
-      path: "get_department_location",
+    ask_portal_info: {
+      message: "Select a campus topic (or type your question below):",
+      options: PORTAL_OPTIONS,
+      path: "answer_user_input",
     },
-    get_department_location: {
-      message: async (params) =>
-        getRagResponse(
-          `Where is the ${params.userInput} department located on campus? Reply in 2-3 sentences.`
-        ),
-      path: "repeat",
+    ask_exam_updates: {
+      message: "Select an examination topic (or type your question):",
+      options: EXAM_OPTIONS,
+      path: "answer_user_input",
     },
-    ask_vtu_exams: {
-      message: "Please choose the VTU exam you want to know about:",
-      options: VTU_OPTIONS,
-      path: "get_vtu_exams",
+    ask_msw_curriculum: {
+      message: "Select an MSW topic (or type your question):",
+      options: CURRICULUM_OPTIONS,
+      path: "answer_user_input",
     },
-    get_vtu_exams: {
-      message: async (params) =>
-        getRagResponse(
-          `What is the latest information available for ${params.userInput} VTU examinations?`
-        ),
-      path: "repeat",
-    },
-    ask_iat_dates: {
-      message: "Please choose the Internal dates you want to know about:",
-      options: IAT_OPTIONS,
-      path: "get_iat_dates",
-    },
-    get_iat_dates: {
-      message: async (params) =>
-        getRagResponse(`What is the date or schedule information for ${params.userInput}?`),
-      path: "repeat",
-    },
-    ask_hod_department: {
-      message: "Please choose the department to get HOD details:",
-      options: DEPARTMENT_OPTIONS,
-      path: "give_hod_info",
-    },
-    give_hod_info: {
-      message: async (params) =>
-        getRagResponse(
-          `Who is the HOD of ${params.userInput}? Include name and designation if available.`
-        ),
-      path: "repeat",
-    },
-    start: {
-      message: "Hi! Welcome to MSW Assistant. How can I help you today?",
-      transition: { duration: 1000 },
-      path: "show_options",
-    },
-    show_options: {
-      message: "Please choose from the following options:",
-      options: helpOptions,
-      path: "process_options",
-    },
-    prompt_again: {
-      message: "Would you like help with anything else?",
-      options: helpOptions,
-      path: "process_options",
-    },
-    process_options: {
-      transition: { duration: 0 },
-      chatDisabled: true,
-      path: async (params) => {
-        switch (params.userInput) {
-          case "Department Location":
-            return "ask_department_location";
-          case "IAT dates":
-            return "ask_iat_dates";
-          case "VTU Examinations":
-            return "ask_vtu_exams";
-          case "Other question":
-            return "ask_gemini";
-          case "Department HOD":
-            return "ask_hod_department";
-          default:
-            return "ask_gemini";
-        }
-      },
-    },
-    ask_gemini: {
-      message: "Please ask your question and I will try to help you!",
-      path: "get_gemini_response",
-    },
-    get_gemini_response: {
+    answer_user_input: {
       message: async (params) => getRagResponse(params.userInput),
       path: "repeat",
     },
+    start: {
+      message:
+        "Hi! Welcome to MSW Assistant for SEVA Master of Social Work College, Raichur. Ask me anything or pick a topic below!",
+      transition: { duration: 400 },
+      path: "show_options",
+    },
+    show_options: {
+      message: "Choose a category or type any question directly:",
+      options: helpOptions,
+      path: async (params) => {
+        switch (params.userInput) {
+          case "Campus & Portal Info":
+            return "ask_portal_info";
+          case "MSW Curriculum":
+            return "ask_msw_curriculum";
+          case "Exam Updates":
+            return "ask_exam_updates";
+          case "Ask Any Question":
+            return "ask_free_question";
+          default:
+            return "answer_user_input";
+        }
+      },
+    },
+    prompt_again: {
+      message: "Ask another question or pick a category:",
+      options: helpOptions,
+      path: async (params) => {
+        switch (params.userInput) {
+          case "Campus & Portal Info":
+            return "ask_portal_info";
+          case "MSW Curriculum":
+            return "ask_msw_curriculum";
+          case "Exam Updates":
+            return "ask_exam_updates";
+          case "Ask Any Question":
+            return "ask_free_question";
+          default:
+            return "answer_user_input";
+        }
+      },
+    },
+    ask_free_question: {
+      message: "Type your question below — I'll do my best to answer!",
+      path: "answer_user_input",
+    },
     repeat: {
-      transition: { duration: 3000 },
+      transition: { duration: 800 },
       path: "prompt_again",
     },
   };
@@ -236,53 +208,40 @@ const MyChatBot = () => {
           justifyContent="space-between"
         >
           <Box>
-            <Typography
-              variant="subtitle1"
-              sx={{
-                fontWeight: 700,
-                display: "flex",
-                alignItems: "center",
-                gap: 0.7,
-              }}
-            >
-              <ConstructionRoundedIcon sx={{ fontSize: 18, color: accentColor }} />
-              Campus Buddy is under active development
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              More features are being rolled out soon. Current build supports quick department, exam, and FAQ assistance.
-            </Typography>
-          </Box>
-          <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
-            <Chip
-              size="small"
-              icon={<RocketLaunchRoundedIcon />}
-              label="Upcoming: smarter context"
-              sx={{ borderColor: alpha(accentColor, 0.4) }}
-              variant="outlined"
-            />
-            <Chip
-              size="small"
-              label="Feature preview"
-              color={isLight ? "primary" : "info"}
-              variant="filled"
-            />
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 700,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 0.7,
+                }}
+              >
+                <AssistantIcon sx={{ fontSize: 18, color: accentColor }} />
+                MSW Assistant — SEVA Master of Social Work College, Raichur
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Ask any question about live notices, scholarships, library books, attendance, fees, MSW studies, math, or general topics.
+              </Typography>
+            </Box>
+            <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
+              <Chip
+                size="small"
+                label="Live Portal Data"
+                sx={{ borderColor: alpha(accentColor, 0.4) }}
+                variant="outlined"
+              />
+              <Chip
+                size="small"
+                label="MSW & General Q&A"
+                color={isLight ? "primary" : "info"}
+                variant="filled"
+              />
+            </Stack>
           </Stack>
-        </Stack>
-      </Paper>
+        </Paper>
 
-      <Alert
-        severity="info"
-        sx={{
-          mb: 1.5,
-          borderRadius: 2,
-          border: `1px solid ${alpha(accentColor, 0.3)}`,
-          bgcolor: alpha(accentColor, isLight ? 0.08 : 0.16),
-        }}
-      >
-        Responses may be refined as new data and features are integrated.
-      </Alert>
-
-      <ChatBot
+        <ChatBot
         themes={themes}
         styles={chatbotStyles}
         settings={{
