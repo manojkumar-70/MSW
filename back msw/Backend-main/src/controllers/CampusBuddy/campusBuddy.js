@@ -3,7 +3,10 @@ import campusBuddy from "../../services/campusBuddy.js";
 
 const handleUserQuery = catchAsync(async (req, res, next) => {
   const userInput = req.body.query ?? req.body.question ?? "";
-  const response = await campusBuddy.generateResponse(userInput);
+  const threadId = req.user?._id ? String(req.user._id) : "default";
+  const response = await campusBuddy.generateResponse(userInput, threadId, {
+    user: req.user || null,
+  });
   res.status(200).json({
     status: "success",
     answer: response,

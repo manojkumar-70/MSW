@@ -28,11 +28,17 @@ export const loginCall = async (userCredential, dispatch) => {
 
 export async function askRag(question) {
   const url = `${BASE_URL}/ask`;
+  const token =
+    typeof window !== "undefined" && typeof localStorage !== "undefined"
+      ? localStorage.getItem("token")
+      : null;
+  const headers = {
+    "Content-Type": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
   const res = await trackedFetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers,
     body: JSON.stringify({ question }),
   });
 

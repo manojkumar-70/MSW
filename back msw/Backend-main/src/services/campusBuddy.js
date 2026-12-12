@@ -6,6 +6,12 @@ import Notice from "../models/Notice.js";
 import Scholarship from "../models/Scholarship.js";
 import Book from "../models/Book.js";
 import Fee from "../models/Fee.js";
+import {
+  isAttendanceCalculationQuery,
+  isMarksCalculationQuery,
+  resolveAttendanceQuery,
+  resolveMarksQuery,
+} from "./academicCalculator.js";
 
 const GREETING_RESPONSES = {
   hi: "Hello! Welcome to MSW Assistant. Ask me anything about SEVA MSW College, notices, scholarships, library books, attendance, fees, MSW subjects, or general questions!",
@@ -24,7 +30,7 @@ const PORTAL_FAQS = [
   {
     pattern: /\b(who (are|r) you|your name|what is msw assistant|what can you do|capabilities)\b/i,
     answer:
-      "I'm MSW Assistant for SEVA Master of Social Work College, Raichur. I can fetch live Notices, Scholarships, Library Books, and Fee status from the portal, explain portal workflows (Attendance, Grievances, Exams, Reports), answer MSW subject questions, solve basic math, and look up general knowledge topics!",
+      "I'm MSW Assistant for SEVA Master of Social Work College, Raichur. I can calculate your attendance eligibility & classes needed, calculate required subject marks (IAT / Internal / External), fetch live Notices, Scholarships, Library Books, and Fee status, answer MSW subject questions, solve math, and look up general knowledge topics!",
   },
   {
     pattern: /\b(developer|developers|who made|who built|who created|author|team|sunil|manoj|manojkumar|sushant)\b/i,
@@ -431,9 +437,20 @@ class CampusBuddy {
     return null;
   }
 
-  async buildSmartResponse(query) {
+  async buildSmartResponse(query, context = {}) {
     const rawQuery = String(query || "").trim();
     const lower = rawQuery.toLowerCase();
+
+    const wantsAttendance = isAttendanceCalculationQuery(rawQuery);
+    const wantsMarks = isMarksCalculationQuery(rawQuery);
+    if (wantsAttendance || wantsMarks) {
+      const calcResults = await Promise.all([
+        wantsMarks ? resolveMarksQuery(rawQuery, context.user) : null,
+        wantsAttendance ? resolveAttendanceQuery(rawQuery, context.user) : null,
+      ]);
+      const combined = calcResults.filter(Boolean).join("\n\n");
+      if (combined) return combined;
+    }
 
     const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower);
     if (dbAnswer) return dbAnswer;
@@ -453,6 +470,7 @@ class CampusBuddy {
   getDefaultHelpMessage() {
     return (
       "I'm MSW Assistant for SEVA Master of Social Work College, Raichur! I didn't find an exact match for that phrasing, so try asking clearly — here's what I can answer:\n" +
+      "• Calculators: 'my attendance eligibility', 'I attended 18 out of 30 classes for 75%', 'calculate my subject marks', or 'IAT 1 18 out of 50 how much needed in IAT 2?'\n" +
       "• Live Portal Data: 'latest notices', 'open scholarships', 'library books', 'fees and fines'\n" +
       "• Campus & Portal Guides: 'college location', 'attendance', 'grievance', 'exam info', 'reports'\n" +
       "• MSW Curriculum: 'what is MSW', 'methods of social work', 'social casework', 'fieldwork', 'code of ethics'\n" +
@@ -460,10 +478,10 @@ class CampusBuddy {
     );
   }
 
-  async generateResponse(query, threadId = "default") {
+  async generateResponse(query, threadId = "default", context = {}) {
     const rawQuery = String(query || "").trim();
     if (!rawQuery) {
-      return "Please type a question — I can help with MSW Portal features, live Notices, Scholarships, Library books, SEVA MSW College details, MSW academics, and general knowledge!";
+      return "Please type a question — I can help with attendance & marks calculations, MSW Portal features, live Notices, Scholarships, Library books, SEVA MSW College details, MSW academics, and general knowledge!";
     }
 
     try {
@@ -473,8 +491,8 @@ class CampusBuddy {
         return greetingResponse;
       }
 
-      // 1. Live MSW database + SEVA MSW College + MSW academic curriculum + safe math
-      const smartResponse = await this.buildSmartResponse(rawQuery);
+      // 1. Calculators + Live MSW database + SEVA MSW College + MSW academic curriculum + safe math
+      const smartResponse = await this.buildSmartResponse(rawQuery, context);
       if (smartResponse) {
         this.addToConversation(threadId, rawQuery, smartResponse);
         return smartResponse;

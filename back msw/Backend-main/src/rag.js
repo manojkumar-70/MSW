@@ -44,9 +44,13 @@ export async function semanticSearch(queryText) {
   }
 }
 
-export async function ragAnswer(userQuestion) {
-  // Prefer MSW Assistant (live DB + MSW curriculum + Gemini/web fallback) for reliable answers
-  const assistantAnswer = await campusBuddy.generateResponse(userQuestion);
+export async function ragAnswer(userQuestion, context = {}) {
+  // Prefer MSW Assistant (calculators + live DB + MSW curriculum + Gemini/web fallback) for reliable answers
+  const assistantAnswer = await campusBuddy.generateResponse(
+    userQuestion,
+    context.user?._id ? String(context.user._id) : "default",
+    context
+  );
 
   if (openai && mongoClient && assistantAnswer.startsWith("I'm MSW Assistant for SEVA")) {
     try {

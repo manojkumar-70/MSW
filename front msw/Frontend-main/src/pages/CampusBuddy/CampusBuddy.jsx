@@ -24,28 +24,30 @@ import logger from "../../utils/logger.js";
 const INITIAL_MESSAGES = [
   {
     id: "welcome",
-    body: "Hey, I'm your MSW Assistant. Ask me about notices, scholarships, library books, attendance, fees, or SEVA MSW College!",
+    body: "Hey, I'm your MSW Assistant! Ask me to calculate your attendance eligibility & classes needed, subject marks needed to pass/score higher, or ask about notices, scholarships, library books, fees, MSW studies, or any general question.",
     sender: "ai",
   },
 ];
 
 const quickOptions = [
+  "Attendance Eligibility",
+  "Subject Marks Needed",
   "Latest Notices",
   "Scholarships",
   "Library Books",
   "Fees & Fines",
   "College Location",
-  "Exam Info",
   "MSW Methods",
 ];
 
 const quickOptionPrompts = {
+  "Attendance Eligibility": "Calculate my attendance eligibility and how many classes I need to attend",
+  "Subject Marks Needed": "Calculate my subject marks and how much I need to score",
   "Latest Notices": "Show me the latest notices and circulars",
   "Scholarships": "What scholarships are currently open?",
   "Library Books": "Which library books are available?",
   "Fees & Fines": "How do I check and pay my fees or library fines?",
   "College Location": "Where is SEVA MSW College located and what are the contact details?",
-  "Exam Info": "Where can I check Internal and External examination updates?",
   "MSW Methods": "What are the methods of social work?",
 };
 
@@ -209,7 +211,7 @@ const CampusBuddy = () => {
                 MSW Assistant — SEVA Master of Social Work College, Raichur
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Ask any question about live notices, scholarships, library books, attendance, fees, MSW studies, math, or general topics.
+                Calculate attendance eligibility & classes needed, subject passing/target scores, live notices, scholarships, library books, fees, MSW studies, or general topics.
               </Typography>
             </Box>
             <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
