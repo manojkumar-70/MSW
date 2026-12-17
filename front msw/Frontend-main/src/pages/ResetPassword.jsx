@@ -7,12 +7,12 @@ import {
   Container,
   Link,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import Page from "../components/Page";
+import PasswordField from "../components/PasswordField";
 import api from "../utils/axios";
 
 import logger from "../utils/logger.js";
@@ -81,9 +81,8 @@ export default function ResetPassword() {
               Set a new password for your account.
             </Typography>
 
-            <TextField
+            <PasswordField
               label="New Password"
-              type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
@@ -92,9 +91,8 @@ export default function ResetPassword() {
               disabled={isSubmitting || isCompleted}
             />
 
-            <TextField
+            <PasswordField
               label="Confirm New Password"
-              type="password"
               value={passwordConfirm}
               onChange={(event) => setPasswordConfirm(event.target.value)}
               autoComplete="new-password"

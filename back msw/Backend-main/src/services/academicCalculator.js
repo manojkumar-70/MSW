@@ -125,7 +125,7 @@ export function calculateAttendanceNeed(attended, total, targetPercent = DEFAULT
 
 export function isAttendanceCalculationQuery(rawQuery) {
   const lower = String(rawQuery || "").toLowerCase();
-  const mentionsAttendanceDomain = /\b(attend\w*|classes?|lectures?|bunk|skip)\b/i.test(lower);
+  const mentionsAttendanceDomain = /\b(attend\w*|classes?|lectures?|bunk|skip|leaves?|absences?)\b/i.test(lower);
   if (!mentionsAttendanceDomain) return false;
 
   // Allow faculty "how to take attendance" workflow questions to still hit portal FAQ unless calculation/personal data asked
@@ -134,7 +134,7 @@ export function isAttendanceCalculationQuery(rawQuery) {
   if (isWorkflowOnly) return false;
 
   return (
-    /\b(how many|how much|need\w*|eligib\w*|reach|calculat\w*|shortage|deficit|bunk|skip|miss|minimum|my attendance|check attendance|attendance status|percent|percentage)\b/i.test(lower) ||
+    /\b(how many|how much|need\w*|eligib\w*|reach|calculat\w*|shortage|deficit|bunk|skip|miss|take|minimum|my attendance|check attendance|attendance status|percent|percentage)\b/i.test(lower) ||
     /(\d+)\s*(?:out of|\/)\s*(\d+)/i.test(lower) ||
     /%/.test(lower)
   );
@@ -142,15 +142,17 @@ export function isAttendanceCalculationQuery(rawQuery) {
 
 export function isMarksCalculationQuery(rawQuery) {
   const lower = String(rawQuery || "").toLowerCase();
-  const mentionsMarksDomain = /\b(marks?|scores?|iat\s*[12]?|internals?|externals?|subject|subjects|grade|grades|cgpa|sgpa)\b/i.test(lower);
+  const mentionsMarksDomain = /\b(marks?|scores?|iat\s*[12]?|ia\s*[12]?|internals?|externals?|subject|subjects|grade|grades|cgpa|sgpa|scorecard|result|results)\b/i.test(lower);
   if (!mentionsMarksDomain) return false;
 
   const isWorkflowOnly = /\b(timetable|circular|where|po attainment)\b/i.test(lower) &&
-    !/\b(how much|how many|need\w*|requir\w*|pass|passing|target|score|scored|got|my marks|my scorecard|calculat\w*)\b/i.test(lower);
+    !/\b(how much|how many|need\w*|requir\w*|pass|passing|target|score|scored|got|my marks|my scores?|my scorecard|my result|calculat\w*)\b/i.test(lower);
   if (isWorkflowOnly) return false;
 
   return (
-    /\b(how much|how many|need\w*|requir\w*|target|score|scored|got|calculat\w*|my marks|my scores?|my scorecard|my result|pass|passing|distinction|first class|eligib\w*)\b/i.test(lower) ||
+    /\b(how much|how many|need\w*|requir\w*|target|score|scored|got|calculat\w*|my marks|my scores?|my scorecard|my result|pass|passing|distinction|first class|eligib\w*|avg|average|total)\b/i.test(lower) ||
+    /\b(?:iat\s*[12]?|internal|external)\s*(?:is|of|:|=)?\s*\d+/i.test(lower) ||
+    /\b\d+\s+(?:marks?|in\s+(?:iat\s*[12]?|internal|external))/i.test(lower) ||
     /(\d+)\s*(?:out of|\/)\s*(\d+)/i.test(lower)
   );
 }
@@ -245,6 +247,29 @@ export function parseAttendanceQuery(rawQuery) {
   };
 }
 
+function extractLabeledScore(text, labelSource) {
+  // Prefix: "IAT 1 [=:] 18 (/50 | out of 50)?" without matching "external out of 70" as score=70
+  const afterRegex = new RegExp(
+    `\\b(?:${labelSource})(?:\\s+marks?|\\s+score)?(?:\\s+(?:is|of|was|got|scored)|\\s*[:=])?\\s+(?!out\\s+of\\b)(\\d+(?:\\.\\d+)?)(?:\\s*(?:out of|\\/)\\s*(\\d+(?:\\.\\d+)?))?`,
+    "i"
+  );
+  const afterMatch = text.match(afterRegex);
+  if (afterMatch) {
+    return { score: Number(afterMatch[1]), max: afterMatch[2] ? Number(afterMatch[2]) : null };
+  }
+
+  // Postfix: "18 (/50 | out of 50)? (in|for) IAT 1"
+  const beforeRegex = new RegExp(
+    `(\\d+(?:\\.\\d+)?)(?:\\s*(?:out of|\\/)\\s*(\\d+(?:\\.\\d+)?))?\\s*(?:marks?|score)?\\s*(?:in|for)\\s+(?:${labelSource})\\b`,
+    "i"
+  );
+  const beforeMatch = text.match(beforeRegex);
+  if (beforeMatch) {
+    return { score: Number(beforeMatch[1]), max: beforeMatch[2] ? Number(beforeMatch[2]) : null };
+  }
+  return { score: null, max: null };
+}
+
 export function parseMarksQuery(rawQuery) {
   const text = String(rawQuery || "");
   const lower = text.toLowerCase();
@@ -272,6 +297,11 @@ export function parseMarksQuery(rawQuery) {
   );
   const singleScoreMatch = text.match(/\b(?:scored|got|have|is|marks?|internal|iat\s*1)\D{0,12}(\d+(?:\.\d+)?)\b/i);
 
+  const iat1 = extractLabeledScore(text, "iat\\s*1");
+  const iat2 = extractLabeledScore(text, "iat\\s*2");
+  const intScore = extractLabeledScore(text, "internal");
+  const extScore = extractLabeledScore(text, "external");
+
   const extOutOfMatch = text.match(/\bexternal\D{0,15}out of\s*(\d+(?:\.\d+)?)\b/i);
   const totalOutOfMatch = text.match(/\btotal\D{0,15}(?:out of|is|marks)?\s*(\d+(?:\.\d+)?)\b/i);
 
@@ -292,6 +322,14 @@ export function parseMarksQuery(rawQuery) {
   return {
     scored,
     outOf,
+    iat1Score: iat1.score,
+    iat1Max: iat1.max,
+    iat2Score: iat2.score,
+    iat2Max: iat2.max,
+    internalScore: intScore.score,
+    internalMax: intScore.max,
+    externalScore: extScore.score,
+    externalScoreMax: extScore.max,
     externalMax: extOutOfMatch ? Number(extOutOfMatch[1]) : null,
     totalMax: totalOutOfMatch ? Number(totalOutOfMatch[1]) : null,
     targetPercent,
@@ -573,6 +611,14 @@ function buildDirectMarksResponse(parsed) {
   const {
     scored,
     outOf,
+    iat1Score,
+    iat1Max,
+    iat2Score,
+    iat2Max,
+    internalScore,
+    internalMax,
+    externalScore,
+    externalScoreMax,
     externalMax,
     totalMax,
     targetPercent,
@@ -581,6 +627,33 @@ function buildDirectMarksResponse(parsed) {
     mentionsInternal,
     mentionsExternal,
   } = parsed;
+
+  // Case 0A: Both IAT 1 & IAT 2 supplied -> calculate average and percentage
+  if (iat1Score !== null && iat2Score !== null) {
+    const maxPerTest = iat1Max || iat2Max || outOf || 50;
+    const avg = (iat1Score + iat2Score) / 2;
+    const pct = Number(((avg / maxPerTest) * 100).toFixed(2));
+    return (
+      `IAT Average Result (Max ${maxPerTest} each):\n` +
+      `• IAT 1: ${formatMarkValue(iat1Score)}/${maxPerTest} | IAT 2: ${formatMarkValue(iat2Score)}/${maxPerTest}\n` +
+      `• Average: ${formatMarkValue(avg)}/${maxPerTest} (${pct}%) — ${pct >= 40 ? "Pass-eligible internal average" : "Below 40%"}`
+    );
+  }
+
+  // Case 0B: Both Internal & External supplied -> calculate total, grade tier, and pass status
+  if (internalScore !== null && externalScore !== null) {
+    const intMax = internalMax || (internalScore <= 20 ? 20 : internalScore <= 30 ? 30 : 50);
+    const extMax = externalScoreMax || externalMax || Math.max(50, 100 - intMax);
+    const effectiveTotal = intMax + extMax;
+    const total = internalScore + externalScore;
+    const pct = Number(((total / effectiveTotal) * 100).toFixed(2));
+    const status = pct >= 75 ? "PASS — Distinction" : pct >= 60 ? "PASS — First Class" : pct >= 50 ? "PASS — Second Class" : pct >= 40 ? "PASS" : "FAIL (Below 40%)";
+    return (
+      `Combined Subject Result:\n` +
+      `• Internal: ${formatMarkValue(internalScore)}/${intMax} + External: ${formatMarkValue(externalScore)}/${extMax} = ${formatMarkValue(total)}/${effectiveTotal} (${pct}%)\n` +
+      `• Status: ${status}`
+    );
+  }
 
   if (scored === null) return null;
 

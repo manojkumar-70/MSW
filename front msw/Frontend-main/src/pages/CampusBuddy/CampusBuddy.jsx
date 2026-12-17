@@ -1,6 +1,5 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Avatar,
   Box,
   Button,
@@ -10,11 +9,13 @@ import {
   Paper,
   Stack,
   TextField,
+  Tooltip,
   Typography,
   useTheme,
 } from "@mui/material";
 import AssistantIcon from "@mui/icons-material/Assistant";
 import PersonIcon from "@mui/icons-material/Person";
+import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SendIcon from "@mui/icons-material/Send";
 import { alpha } from "@mui/material/styles";
 import { useSnackbar } from "notistack";
@@ -97,6 +98,11 @@ const CampusBuddy = () => {
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [messageInput, setMessageInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isLoading]);
 
   const surfaceStyles = useMemo(
     () => ({
@@ -142,7 +148,10 @@ const CampusBuddy = () => {
 
     try {
       const response = await api.post("campus-buddy/query", { query });
-      const output = response?.data?.data?.output || "I couldn't fetch a response right now.";
+      const output =
+        response?.data?.data?.output ||
+        response?.data?.answer ||
+        "I couldn't fetch a response right now.";
       setMessages((prev) => [
         ...prev,
         {
@@ -156,9 +165,22 @@ const CampusBuddy = () => {
       enqueueSnackbar("Error communicating with MSW Assistant. Please try again.", {
         variant: "error",
       });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `${Date.now()}-ai-error`,
+          body: "I couldn't reach the MSW Assistant service right now (the server may be waking up). Please try again in a few seconds.",
+          sender: "ai",
+        },
+      ]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleClearChat = () => {
+    setMessages(INITIAL_MESSAGES);
+    setMessageInput("");
   };
 
   const handleKeyDown = (event) => {
@@ -214,7 +236,7 @@ const CampusBuddy = () => {
                 Calculate attendance eligibility & classes needed, subject passing/target scores, live notices, scholarships, library books, fees, MSW studies, or general topics.
               </Typography>
             </Box>
-            <Stack direction="row" spacing={0.8} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
               <Chip
                 size="small"
                 label="Live Portal Data"
@@ -227,6 +249,20 @@ const CampusBuddy = () => {
                 color={isLight ? "primary" : "info"}
                 variant="filled"
               />
+              <Tooltip title="Reset chat">
+                <span>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={handleClearChat}
+                    disabled={isLoading || messages.length <= 1}
+                    startIcon={<RestartAltIcon fontSize="small" />}
+                    sx={{ textTransform: "none", borderRadius: 999 }}
+                  >
+                    Clear
+                  </Button>
+                </span>
+              </Tooltip>
             </Stack>
           </Stack>
         </Paper>
@@ -243,7 +279,8 @@ const CampusBuddy = () => {
               ...surfaceStyles.chatArea,
               display: "flex",
               flexDirection: "column",
-              minHeight: { xs: "calc(100vh - 250px)", md: "72vh" },
+              height: { xs: "calc(100vh - 260px)", md: "68vh" },
+              minHeight: 420,
             }}
           >
             <Box
@@ -315,6 +352,7 @@ const CampusBuddy = () => {
                     </Paper>
                   </Box>
                 )}
+                <Box ref={messagesEndRef} />
               </Stack>
             </Box>
 
@@ -333,6 +371,7 @@ const CampusBuddy = () => {
                       key={option}
                       variant="outlined"
                       size="small"
+                      disabled={isLoading}
                       onClick={() => handleQuickOption(option)}
                       sx={{
                         borderRadius: 999,

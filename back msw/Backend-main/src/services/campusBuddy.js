@@ -6,6 +6,9 @@ import Notice from "../models/Notice.js";
 import Scholarship from "../models/Scholarship.js";
 import Book from "../models/Book.js";
 import Fee from "../models/Fee.js";
+import Mentorship from "../models/Mentorship.js";
+import Meeting from "../models/Meeting.js";
+import User from "../models/User.js";
 import {
   isAttendanceCalculationQuery,
   isMarksCalculationQuery,
@@ -155,6 +158,19 @@ function stripHtmlAndCollapse(text) {
  * Safe recursive-descent arithmetic evaluator supporting +, -, *, /, %, parentheses, decimals.
  */
 function tryEvaluateMath(rawQuery) {
+  const pctOfMatch = rawQuery.match(
+    /^\s*(?:what is|whats|what's|calculate|compute|find)?\s*(\d+(?:\.\d+)?)\s*(?:%|percent)\s+of\s+(\d+(?:\.\d+)?)\b/i
+  );
+  if (pctOfMatch) {
+    const pct = Number(pctOfMatch[1]);
+    const base = Number(pctOfMatch[2]);
+    if (Number.isFinite(pct) && Number.isFinite(base)) {
+      const value = (pct / 100) * base;
+      const rounded = Number.isInteger(value) ? value : Number(value.toFixed(6));
+      return `${pct}% of ${base} = ${rounded}`;
+    }
+  }
+
   let expr = rawQuery
     .toLowerCase()
     .replace(/^(what is|whats|what's|calculate|compute|solve|evaluate|find)\s+/i, "")
@@ -245,7 +261,7 @@ function tryEvaluateMath(rawQuery) {
 async function fetchGeneralKnowledgeAnswer(rawQuery) {
   const searchQuery = rawQuery
     .replace(
-      /^(who is|who was|who are|what is|what was|what are|what does|where is|when was|when did|explain|define|tell me about|give me info on|about)\s+/i,
+      /^(who is|who was|who are|what is|what was|what are|what does|where is|when was|when did|why is|why are|how does|how do|meaning of|difference between|explain|define|tell me about|give me info on|about)\s+/i,
       ""
     )
     .replace(/[?!.]+$/g, "")
@@ -352,7 +368,7 @@ class CampusBuddy {
     return { message: "Conversation history cleared" };
   }
 
-  async resolveDatabaseIntents(rawQuery, lower) {
+  async resolveDatabaseIntents(rawQuery, lower, user = null) {
     if (/\b(notices?|circulars?|announcements?)\b/i.test(lower)) {
       if (!this.isDbConnected()) {
         return "You can view the latest Notices & Circulars in the 'Notices' section from the sidebar.";
@@ -423,15 +439,70 @@ class CampusBuddy {
     }
 
     if (/\b(fees?|fines?|penalt(?:y|ies)|tuition|receipt)\b/i.test(lower)) {
-      let summary = "";
       if (this.isDbConnected()) {
+        if (user?.email) {
+          const userFees = await Fee.find({ studentEmail: user.email.toLowerCase() })
+            .sort({ dueDate: 1 })
+            .lean();
+          if (userFees.length > 0) {
+            const pending = userFees.filter((f) => f.status === "Pending");
+            const paid = userFees.filter((f) => f.status === "Paid");
+            const lines = userFees.slice(0, 6).map(
+              (f, i) =>
+                `${i + 1}. ${f.title} (${f.category}) — Rs. ${f.amount} | ${f.status} | Due: ${new Date(f.dueDate).toLocaleDateString()}`
+            );
+            return (
+              `Fee Summary for ${user.name || user.email} (${pending.length} pending, ${paid.length} paid):\n` +
+              `${lines.join("\n")}\n\nOpen 'Fees' in the sidebar to view tabs or complete payment for an instant Receipt ID.`
+            );
+          }
+        }
         const [pendingCount, paidCount] = await Promise.all([
           Fee.countDocuments({ status: "Pending" }),
           Fee.countDocuments({ status: "Paid" }),
         ]);
-        summary = `Currently tracked in portal: ${pendingCount} pending fee record(s) and ${paidCount} paid record(s).\n`;
+        return `Currently tracked in portal: ${pendingCount} pending fee record(s) and ${paidCount} paid record(s).\nOpen 'Fees' in the sidebar to view Academic Fees, Exam Fees, and Library Fines, and pay to generate an instant Receipt ID.`;
       }
-      return `${summary}Open 'Fees' in the sidebar to view Academic Fees, Exam Fees, and Library Fines, and pay to generate an instant Receipt ID.`;
+      return "Open 'Fees' in the sidebar to view Academic Fees, Exam Fees, and Library Fines, and pay to generate an instant Receipt ID.";
+    }
+
+    if (/\b(my mentor|who is my mentor|my mentees|assigned mentor|mentorship)\b/i.test(lower) && this.isDbConnected() && user?._id) {
+      const asMentee = await Mentorship.find({ menteeId: user._id }).lean();
+      if (asMentee.length > 0) {
+        const mentors = await User.find({ _id: { $in: asMentee.map((m) => m.mentorId) } })
+          .select("name email department phone")
+          .lean();
+        if (mentors.length > 0) {
+          const list = mentors
+            .map((m, i) => `${i + 1}. ${m.name} (${m.department || "MSW"}) — ${m.email}${m.phone ? ` | ${m.phone}` : ""}`)
+            .join("\n");
+          return `Your Assigned Faculty Mentor:\n${list}`;
+        }
+      }
+      const asMentor = await Mentorship.find({ mentorId: user._id }).lean();
+      if (asMentor.length > 0) {
+        const mentees = await User.find({ _id: { $in: asMentor.map((m) => m.menteeId) } })
+          .select("name email usn sem section")
+          .lean();
+        if (mentees.length > 0) {
+          const list = mentees
+            .slice(0, 8)
+            .map((s, i) => `${i + 1}. ${s.name}${s.usn ? ` (${s.usn})` : ""} — ${s.email}`)
+            .join("\n");
+          return `Your Assigned Mentees (${mentees.length}):\n${list}`;
+        }
+      }
+    }
+
+    if (/\b(my meetings?|upcoming meetings?|scheduled meetings?|next meeting)\b/i.test(lower) && this.isDbConnected() && user?._id) {
+      const meetings = await Meeting.find({ recipients: user._id }).sort({ start: 1 }).limit(5).lean();
+      if (meetings.length > 0) {
+        const list = meetings
+          .map((m, i) => `${i + 1}. ${m.title} (${m.type}) — ${m.start} to ${m.end} @ ${m.location}`)
+          .join("\n");
+        return `Your Scheduled Meetings:\n${list}`;
+      }
+      return "You have no meetings scheduled right now. Check the 'Meetings' calendar in the sidebar for updates.";
     }
 
     return null;
@@ -452,7 +523,7 @@ class CampusBuddy {
       if (combined) return combined;
     }
 
-    const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower);
+    const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower, context.user);
     if (dbAnswer) return dbAnswer;
 
     const faqMatch = PORTAL_FAQS.find((item) => item.pattern.test(lower));

@@ -8,6 +8,8 @@ const Signup = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [role, setRole] = useState("student"); // Default role
   const [error, setError] = useState("");
 
@@ -68,22 +70,36 @@ const Signup = () => {
         <div>
           <label htmlFor="password">Password:</label>
           <input
-            type="password"
+            type={showPassword ? "text" : "password"}
             id="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            style={{ marginLeft: 8 }}
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
         </div>
         <div>
           <label htmlFor="passwordConfirm">Confirm Password:</label>
           <input
-            type="password"
+            type={showPasswordConfirm ? "text" : "password"}
             id="passwordConfirm"
             value={passwordConfirm}
             onChange={(e) => setPasswordConfirm(e.target.value)}
             required
           />
+          <button
+            type="button"
+            onClick={() => setShowPasswordConfirm((prev) => !prev)}
+            style={{ marginLeft: 8 }}
+          >
+            {showPasswordConfirm ? "Hide" : "Show"}
+          </button>
         </div>
         <div>
           <label htmlFor="role">Role:</label>

@@ -4,7 +4,6 @@ import {
   Box,
   Card,
   Stack,
-  TextField,
   Typography,
   Button,
   Alert,
@@ -12,6 +11,7 @@ import {
 } from "@mui/material";
 import { useSnackbar } from "notistack";
 import api from "../../utils/axios";
+import PasswordField from "../../components/PasswordField";
 import { AuthContext } from "../../context/AuthContext";
 import { useContext } from "react";
 import { useNavigate } from "react-router-dom";
@@ -207,33 +207,30 @@ export default function Settings() {
               </Alert>
             )}
 
-            <TextField
+            <PasswordField
               fullWidth
               label="Current Password"
               name="currentPassword"
-              type="password"
               value={formData.currentPassword}
               onChange={handleChange}
               required
               color={colorMode}
             />
 
-            <TextField
+            <PasswordField
               fullWidth
               label="New Password"
               name="newPassword"
-              type="password"
               value={formData.newPassword}
               onChange={handleChange}
               required
               color={colorMode}
             />
 
-            <TextField
+            <PasswordField
               fullWidth
               label="Confirm New Password"
               name="confirmPassword"
-              type="password"
               value={formData.confirmPassword}
               onChange={handleChange}
               required

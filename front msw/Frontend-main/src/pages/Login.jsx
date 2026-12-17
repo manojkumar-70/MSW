@@ -24,6 +24,7 @@ import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
 
 import logger from "../utils/logger.js";
 import LoginIllustration from "../assets/illustration_login";
+import PasswordField from "../components/PasswordField";
 
 const sidelogo = "/logo.svg";
 
@@ -198,10 +199,9 @@ const Login = () => {
                     inputRef={email}
                     autoComplete="email"
                   />
-                  <TextField
+                  <PasswordField
                     label="Password"
                     variant="outlined"
-                    type="password"
                     fullWidth
                     inputRef={password}
                     autoComplete="current-password"

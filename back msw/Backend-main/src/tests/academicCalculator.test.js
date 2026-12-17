@@ -82,4 +82,17 @@ describe("academicCalculator", () => {
     expect(pctReply).toContain("75%");
     expect(pctReply).toContain("currently at 62%");
   });
+
+  test("handles leaves trigger, scorecard trigger, and paired IAT/Internal+External scores", async () => {
+    expect(isAttendanceCalculationQuery("how many leaves can I take if attended 22 out of 25 classes")).toBe(true);
+    expect(isMarksCalculationQuery("show my scorecard")).toBe(true);
+    expect(isMarksCalculationQuery("Internal 22 and external 48")).toBe(true);
+
+    const pairedIat = await resolveMarksQuery("I got 18 in IAT 1 and 24 in IAT 2", null);
+    expect(pairedIat).toContain("Average: 21/50 (42%)");
+
+    const pairedTotal = await resolveMarksQuery("Internal 22 and external 48", null);
+    expect(pairedTotal).toContain("22/30 + External: 48/70 = 70/100 (70%)");
+    expect(pairedTotal).toContain("First Class");
+  });
 });
