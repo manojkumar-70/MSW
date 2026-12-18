@@ -1,12 +1,16 @@
 import { useState, useEffect, useContext, useCallback } from "react";
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
+  Button,
+  Chip,
   Container,
   FormControl,
   InputLabel,
+  LinearProgress,
   MenuItem,
+  Paper,
   Select,
   Stack,
   Table,
@@ -19,9 +23,11 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import AssistantIcon from "@mui/icons-material/Assistant";
 import { AuthContext } from "../../context/AuthContext";
 import useStudentSemester from "../../hooks/useStudentSemester";
 import api from "../../utils/axios";
+import { computeAttendanceEligibility } from "../../utils/attendanceEligibility";
 
 import logger from "../../utils/logger.js";
 const Attendance = () => {
@@ -222,6 +228,34 @@ const Attendance = () => {
             .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
     };
 
+    const getSemesterTotals = () => {
+      if (!selectedSemester) return { attended: 0, total: 0 };
+      const semesterData = attendanceData.find((s) => s.semester === selectedSemester);
+      if (!semesterData) return { attended: 0, total: 0 };
+      let attended = 0;
+      let total = 0;
+      semesterData.months.forEach((monthData) => {
+        monthData.subjects.forEach((subject) => {
+          attended += subject.attendedClasses || 0;
+          total += subject.totalClasses || 0;
+        });
+      });
+      return { attended, total };
+    };
+
+    const semesterTotals = getSemesterTotals();
+    const classPresentCount = classAttendance.filter((row) => row.status === "P").length;
+    const eligibilityCards = [
+      {
+        title: `Semester ${selectedSemester || ""} Attendance`.trim(),
+        stats: computeAttendanceEligibility(semesterTotals.attended, semesterTotals.total, 75),
+      },
+      {
+        title: "Faculty-Marked Class Attendance",
+        stats: computeAttendanceEligibility(classPresentCount, classAttendance.length, 75),
+      },
+    ].filter((item) => item.stats !== null);
+
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3 } }}>
       <Typography
@@ -232,6 +266,64 @@ const Attendance = () => {
       >
         Attendance Report
       </Typography>
+      {!loading && !error && eligibilityCards.length > 0 && (
+        <Stack spacing={1.5} sx={{ mb: 2.5 }}>
+          {eligibilityCards.map(({ title, stats }) => (
+            <Paper
+              key={title}
+              elevation={0}
+              sx={{
+                p: 2,
+                borderRadius: 2,
+                border: "1px solid",
+                borderColor: stats.isEligible ? "success.main" : "warning.main",
+              }}
+            >
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                justifyContent="space-between"
+                alignItems={{ xs: "flex-start", sm: "center" }}
+                spacing={1}
+                mb={1}
+              >
+                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography variant="subtitle1" fontWeight={700}>
+                    {title}: {stats.attended}/{stats.total} ({stats.currentPercent}%)
+                  </Typography>
+                  <Chip
+                    size="small"
+                    color={stats.isEligible ? "success" : "warning"}
+                    label={stats.isEligible ? "Eligible (≥ 75%)" : "Shortage (< 75%)"}
+                  />
+                </Stack>
+                <Button
+                  component={Link}
+                  to="/campus-buddy"
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AssistantIcon fontSize="small" />}
+                  sx={{ textTransform: "none" }}
+                >
+                  Ask MSW Assistant
+                </Button>
+              </Stack>
+              <LinearProgress
+                variant="determinate"
+                value={Math.min(100, stats.currentPercent)}
+                color={stats.isEligible ? "success" : "warning"}
+                sx={{ height: 8, borderRadius: 4, mb: 1 }}
+              />
+              <Typography variant="body2" color="text.secondary">
+                {stats.isEligible
+                  ? stats.canSkip > 0
+                    ? `You meet the 75% requirement and can miss up to ${stats.canSkip} upcoming class(es) safely.`
+                    : "You meet the 75% requirement. Attend upcoming classes to stay eligible."
+                  : `Attend ${stats.classesNeeded} consecutive class(es) to reach 75% exam eligibility.`}
+              </Typography>
+            </Paper>
+          ))}
+        </Stack>
+      )}
       {studentInfo.usn && (
         <Stack
           direction={{ xs: "column", sm: "row" }}

@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
-import { Box } from "@mui/material";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Box, Fab, Tooltip } from "@mui/material";
+import AssistantIcon from "@mui/icons-material/Assistant";
+import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import Sidebar from "./sidebar/Sidebar";
 import DashboardHeader from "./header/DashboardHeader";
 import useResponsive from "../hooks/useResponsive";
@@ -12,7 +13,11 @@ const RELEASE_ANNOUNCEMENT_SESSION_KEY = "showMsw20Announcement";
 
 const DashboardLayout = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useContext(AuthContext);
+  const hideAssistantFab = ["/campus-buddy", "/chat", "/thread", "/mentor-mentee-conversation"].some(
+    (prefix) => location.pathname.startsWith(prefix)
+  );
   const isNonMobile = useResponsive("up", "sm");
   const [isSidebarOpen, setIsSidebarOpen] = useState(isNonMobile);
   const [isReleaseDialogOpen, setIsReleaseDialogOpen] = useState(false);
@@ -97,6 +102,23 @@ const DashboardLayout = () => {
         onDismiss={handleReleaseDismiss}
         onCheckUpdates={handleReleaseCheckUpdates}
       />
+      {!hideAssistantFab && (
+        <Tooltip title="Ask MSW Assistant">
+          <Fab
+            color="primary"
+            aria-label="Open MSW Assistant"
+            onClick={() => navigate("/campus-buddy")}
+            sx={{
+              position: "fixed",
+              bottom: { xs: 16, sm: 24 },
+              right: { xs: 16, sm: 24 },
+              zIndex: (theme) => theme.zIndex.speedDial,
+            }}
+          >
+            <AssistantIcon />
+          </Fab>
+        </Tooltip>
+      )}
     </Box>
   );
 };
