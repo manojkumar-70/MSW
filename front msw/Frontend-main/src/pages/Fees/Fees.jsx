@@ -21,13 +21,24 @@ import {
 } from "@mui/material";
 import PaymentIcon from "@mui/icons-material/Payment";
 import AddIcon from "@mui/icons-material/Add";
+import PrintIcon from "@mui/icons-material/Print";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import { Divider } from "@mui/material";
 import { useSnackbar } from "notistack";
 import Page from "../../components/Page";
 import api from "../../utils/axios";
 import { AuthContext } from "../../context/AuthContext";
 
 const CATEGORIES = ["Academic", "Exam", "Library Fine"];
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export default function Fees() {
   const { user } = useContext(AuthContext);
@@ -39,6 +50,7 @@ export default function Fees() {
   const [loading, setLoading] = useState(true);
   const [openAdd, setOpenAdd] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
+  const [receiptTarget, setReceiptTarget] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     studentEmail: "",
@@ -184,6 +196,11 @@ export default function Fees() {
                         Pay ₹{fee.amount}
                       </Button>
                     )}
+                    {fee.status === "Paid" && (
+                      <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => setReceiptTarget(fee)}>
+                        Receipt
+                      </Button>
+                    )}
                   </Stack>
                 </CardContent>
               </Card>
@@ -224,6 +241,56 @@ export default function Fees() {
             <Button onClick={() => setPayTarget(null)}>Cancel</Button>
             <Button variant="contained" onClick={handlePay} disabled={submitting}>
               {submitting ? "Processing..." : "Confirm & Pay"}
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog open={Boolean(receiptTarget)} onClose={() => setReceiptTarget(null)} fullWidth maxWidth="sm">
+          <DialogTitle>Official Fee Receipt</DialogTitle>
+          <DialogContent>
+            {receiptTarget && (
+              <Stack spacing={1.2} sx={{ p: 2, border: "1px dashed", borderColor: "divider", borderRadius: 2 }}>
+                <Typography variant="subtitle1" fontWeight={700}>
+                  SEVA Master of Social Work College, Raichur
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Affiliated to Raichur University • Official Payment Receipt
+                </Typography>
+                <Divider />
+                <Typography variant="body2"><strong>Receipt / Transaction ID:</strong> {receiptTarget.transactionId || receiptTarget._id}</Typography>
+                <Typography variant="body2"><strong>Fee Title:</strong> {receiptTarget.title}</Typography>
+                <Typography variant="body2"><strong>Category:</strong> {receiptTarget.category}</Typography>
+                <Typography variant="body2"><strong>Student:</strong> {receiptTarget.studentName ? `${receiptTarget.studentName} (${receiptTarget.studentEmail})` : receiptTarget.studentEmail}</Typography>
+                <Typography variant="body2"><strong>Amount Paid:</strong> ₹{receiptTarget.amount}</Typography>
+                <Typography variant="body2"><strong>Payment Date:</strong> {receiptTarget.paidAt ? new Date(receiptTarget.paidAt).toLocaleString() : new Date(receiptTarget.updatedAt || receiptTarget.createdAt).toLocaleString()}</Typography>
+                <Chip label="PAID" color="success" size="small" sx={{ alignSelf: "flex-start" }} />
+              </Stack>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setReceiptTarget(null)}>Close</Button>
+            <Button
+              variant="contained"
+              startIcon={<PrintIcon />}
+              onClick={() => {
+                if (!receiptTarget) return;
+                const w = window.open("", "_blank", "width=720,height=600");
+                if (!w) {
+                  window.print();
+                  return;
+                }
+                const paidOn = receiptTarget.paidAt
+                  ? new Date(receiptTarget.paidAt).toLocaleString()
+                  : new Date(receiptTarget.updatedAt || receiptTarget.createdAt).toLocaleString();
+                w.document.write(
+                  `<!doctype html><html><head><title>Fee Receipt</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h2{margin:0 0 4px}p{margin:8px 0}.box{border:1px solid #ccc;padding:24px;border-radius:8px;max-width:560px}</style></head><body><div class="box"><h2>SEVA Master of Social Work College, Raichur</h2><p style="color:#555;font-size:13px">Affiliated to Raichur University • Official Payment Receipt</p><hr/><p><strong>Receipt ID:</strong> ${escapeHtml(receiptTarget.transactionId || receiptTarget._id)}</p><p><strong>Fee Title:</strong> ${escapeHtml(receiptTarget.title)}</p><p><strong>Category:</strong> ${escapeHtml(receiptTarget.category)}</p><p><strong>Student:</strong> ${escapeHtml(receiptTarget.studentName ? `${receiptTarget.studentName} (${receiptTarget.studentEmail})` : receiptTarget.studentEmail)}</p><p><strong>Amount Paid:</strong> Rs. ${escapeHtml(receiptTarget.amount)}</p><p><strong>Payment Date:</strong> ${escapeHtml(paidOn)}</p><p><strong>Status:</strong> PAID</p></div></body></html>`
+                );
+                w.document.close();
+                w.focus();
+                w.print();
+              }}
+            >
+              Print / Save PDF
             </Button>
           </DialogActions>
         </Dialog>

@@ -12,7 +12,7 @@ import External from "./External";
 
 
 export default function ScoreCard() {
-  const { currentTab, onChangeTab } = useTabs("Iat");
+  const { currentTab, onChangeTab } = useTabs("Internal");
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
   

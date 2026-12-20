@@ -2,10 +2,14 @@ import { useState, useEffect, useContext, useCallback } from "react";
 import {
   Alert,
   Box,
+  Button,
+  Chip,
   Container,
   FormControl,
   InputLabel,
+  LinearProgress,
   MenuItem,
+  Paper,
   Select,
   Stack,
   Table,
@@ -18,10 +22,12 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import AssistantIcon from "@mui/icons-material/Assistant";
 import { AuthContext } from "../../context/AuthContext";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import useStudentSemester from "../../hooks/useStudentSemester";
 import api from "../../utils/axios";
+import { summarizeIatSubjects } from "../../utils/scoreCalculator";
 import logger from "../../utils/logger.js";
 
 const Iat = () => {
@@ -157,8 +163,70 @@ const Iat = () => {
         </Alert>
       )}
 
-      {!loading && !error && (
-      <TableContainer sx={{ border: "1px solid gray", overflowX: "auto" }}>
+      {!loading && !error && (() => {
+        const iatSummary = summarizeIatSubjects(getSubjectsForSemester());
+        return (
+          <>
+            {iatSummary && (
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2,
+                  mb: 2,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: iatSummary.averagePercent >= 40 ? "primary.main" : "warning.main",
+                }}
+              >
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: "flex-start", sm: "center" }}
+                  spacing={1}
+                  mb={1}
+                >
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      Internal Average: {iatSummary.averageScore}/{iatSummary.maxPerTest} ({iatSummary.averagePercent}%)
+                    </Typography>
+                    <Chip
+                      size="small"
+                      color={iatSummary.averagePercent >= 60 ? "success" : iatSummary.averagePercent >= 40 ? "info" : "warning"}
+                      label={iatSummary.averagePercent >= 40 ? "Pass-Eligible (≥ 40%)" : "Needs Improvement (< 40%)"}
+                    />
+                  </Stack>
+                  <Button
+                    component={Link}
+                    to="/campus-buddy"
+                    size="small"
+                    variant="outlined"
+                    startIcon={<AssistantIcon fontSize="small" />}
+                    sx={{ textTransform: "none" }}
+                  >
+                    Ask MSW Assistant
+                  </Button>
+                </Stack>
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, iatSummary.averagePercent)}
+                  color={iatSummary.averagePercent >= 60 ? "success" : iatSummary.averagePercent >= 40 ? "primary" : "warning"}
+                  sx={{ height: 8, borderRadius: 4, mb: iatSummary.pendingTargets.length > 0 ? 1.2 : 0 }}
+                />
+                {iatSummary.pendingTargets.length > 0 && (
+                  <Stack spacing={0.5}>
+                    {iatSummary.pendingTargets.map((item) => (
+                      <Typography key={item.subjectName} variant="caption" color="text.secondary">
+                        <strong>{item.subjectName}</strong> (IAT 1: {item.iat1}/50) — Pending IAT 2 target:{" "}
+                        {item.needForPass === null ? "40% unreachable alone" : `${item.needForPass}/50 for 40% Pass`}
+                        {" • "}
+                        {item.needForFirstClass === null ? "60% exceeds max 50" : `${item.needForFirstClass}/50 for 60%`}
+                      </Typography>
+                    ))}
+                  </Stack>
+                )}
+              </Paper>
+            )}
+            <TableContainer sx={{ border: "1px solid gray", overflowX: "auto" }}>
         <Table sx={{ minWidth: { xs: 640, md: "100%" } }}>
           <TableHead>
             <TableRow>
@@ -204,7 +272,9 @@ const Iat = () => {
           </TableBody>
         </Table>
       </TableContainer>
-      )}
+          </>
+        );
+      })()}
     </Container>
   );
 };

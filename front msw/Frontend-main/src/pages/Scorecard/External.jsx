@@ -2,10 +2,14 @@ import { useState, useEffect, useContext, useCallback } from "react";
 import {
   Alert,
   Box,
+  Button,
+  Chip,
   Container,
   FormControl,
   InputLabel,
+  LinearProgress,
   MenuItem,
+  Paper,
   Select,
   Stack,
   Table,
@@ -18,9 +22,11 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import AssistantIcon from "@mui/icons-material/Assistant";
 import { AuthContext } from "../../context/AuthContext";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../../utils/axios";
+import { summarizeExternalSubjects } from "../../utils/scoreCalculator";
 import logger from "../../utils/logger.js";
 
 const External = () => {
@@ -146,8 +152,63 @@ const External = () => {
         </Alert>
       )}
 
-      {!loading && (
-      <TableContainer sx={{ border: "1px solid gray", overflowX: "auto" }}>
+      {!loading && (() => {
+        const extSummary = summarizeExternalSubjects(getSubjectsForSemester());
+        return (
+          <>
+            {extSummary && (
+              <Paper
+                elevation={0}
+                sx={{
+                  p: 2,
+                  mb: 2,
+                  borderRadius: 2,
+                  border: "1px solid",
+                  borderColor: extSummary.failedCount === 0 ? "success.main" : "warning.main",
+                }}
+              >
+                <Stack
+                  direction={{ xs: "column", sm: "row" }}
+                  justifyContent="space-between"
+                  alignItems={{ xs: "flex-start", sm: "center" }}
+                  spacing={1}
+                  mb={1}
+                >
+                  <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Typography variant="subtitle1" fontWeight={700}>
+                      Semester Total: {extSummary.totalObtained}/{extSummary.totalMax} ({extSummary.overallPercent}%)
+                    </Typography>
+                    <Chip
+                      size="small"
+                      color={extSummary.failedCount === 0 ? "success" : "warning"}
+                      label={extSummary.gradeLabel}
+                    />
+                    <Chip
+                      size="small"
+                      variant="outlined"
+                      label={`Passed: ${extSummary.passedCount}/${extSummary.scoredCount}`}
+                    />
+                  </Stack>
+                  <Button
+                    component={Link}
+                    to="/campus-buddy"
+                    size="small"
+                    variant="outlined"
+                    startIcon={<AssistantIcon fontSize="small" />}
+                    sx={{ textTransform: "none" }}
+                  >
+                    Ask MSW Assistant
+                  </Button>
+                </Stack>
+                <LinearProgress
+                  variant="determinate"
+                  value={Math.min(100, extSummary.overallPercent)}
+                  color={extSummary.failedCount === 0 ? "success" : "warning"}
+                  sx={{ height: 8, borderRadius: 4 }}
+                />
+              </Paper>
+            )}
+            <TableContainer sx={{ border: "1px solid gray", overflowX: "auto" }}>
         <Table sx={{ minWidth: { xs: 920, md: "100%" } }}>
           <TableHead>
             <TableRow>
@@ -245,7 +306,9 @@ const External = () => {
           </TableBody>
         </Table>
       </TableContainer>
-      )}
+          </>
+        );
+      })()}
     </Container>
   );
 };
