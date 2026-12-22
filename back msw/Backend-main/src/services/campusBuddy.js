@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import logger from "../utils/logger.js";
 import geminiService from "./geminiApi.js";
+import { getActiveLlmProvider, queryOpenLlm } from "./llmProvider.js";
 import Notice from "../models/Notice.js";
 import Scholarship from "../models/Scholarship.js";
 import Book from "../models/Book.js";
@@ -305,7 +306,7 @@ function isGenerativeWritingPrompt(rawQuery) {
   );
 }
 
-async function fetchGeneralKnowledgeAnswer(rawQuery) {
+async function fetchGeneralKnowledgeAnswer(rawQuery, { preferAlternate = false } = {}) {
   if (isGenerativeWritingPrompt(rawQuery)) {
     return null;
   }
@@ -372,9 +373,41 @@ async function fetchGeneralKnowledgeAnswer(rawQuery) {
   })();
 
   const [ddgAnswer, wikiAnswer] = await Promise.all([ddgPromise, wikiPromise]);
-  if (ddgAnswer) return ddgAnswer;
-  if (wikiAnswer) return wikiAnswer;
+  if (preferAlternate) {
+    if (wikiAnswer) return wikiAnswer;
+    if (ddgAnswer) return ddgAnswer;
+  } else {
+    if (ddgAnswer) return ddgAnswer;
+    if (wikiAnswer) return wikiAnswer;
+  }
   return null;
+}
+
+function suggestFollowUps(rawQuery, source) {
+  const lower = String(rawQuery || "").toLowerCase();
+  let pool;
+
+  if (source === "calculator" && /\b(attend|class|leave)\b/i.test(lower)) {
+    pool = [
+      "I attended 18 out of 30 classes",
+      "How many classes can I miss if 20/25?",
+      "Calculate my subject marks",
+    ];
+  } else if (source === "calculator") {
+    pool = [
+      "I scored 18 out of 50 in IAT 1 for 60%",
+      "Internal 20 out of 30, how much needed in external to pass?",
+      "Calculate my attendance eligibility",
+    ];
+  } else if (source === "database" || /\b(notice|scholarship|library|book|fee)\b/i.test(lower)) {
+    pool = ["Latest notices", "What scholarships are open?", "Fees and fines"];
+  } else if (source === "msw-curriculum" || source === "template" || /\b(msw|social|viva|leave|career)\b/i.test(lower)) {
+    pool = ["What are the methods of social work?", "Career options after MSW", "Tips for viva preparation"];
+  } else {
+    pool = ["Summarize my conversation", "What are the methods of social work?", "Calculate my attendance eligibility"];
+  }
+
+  return pool.filter((item) => item.toLowerCase() !== lower).slice(0, 3);
 }
 
 class CampusBuddy {
@@ -573,16 +606,16 @@ class CampusBuddy {
     return null;
   }
 
-  async buildSmartResponse(query, context = {}, threadId = "default") {
+  async buildSmartResponseWithMeta(query, context = {}, threadId = "default") {
     const rawQuery = String(query || "").trim();
     const lower = rawQuery.toLowerCase();
 
     if (/\b(summarize|summary|recap)\b/i.test(lower) && /\b(chat|conversation|history|discussion|messages)\b/i.test(lower)) {
-      return await this.generateThreadSummary(threadId);
+      return { output: await this.generateThreadSummary(threadId), source: "summary" };
     }
 
     const letterMatch = LETTER_TEMPLATES.find((item) => item.pattern.test(lower));
-    if (letterMatch) return letterMatch.answer;
+    if (letterMatch) return { output: letterMatch.answer, source: "template" };
 
     const wantsAttendance = isAttendanceCalculationQuery(rawQuery);
     const wantsMarks = isMarksCalculationQuery(rawQuery);
@@ -592,22 +625,27 @@ class CampusBuddy {
         wantsAttendance ? resolveAttendanceQuery(rawQuery, context.user) : null,
       ]);
       const combined = calcResults.filter(Boolean).join("\n\n");
-      if (combined) return combined;
+      if (combined) return { output: combined, source: "calculator" };
     }
 
     const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower, context.user);
-    if (dbAnswer) return dbAnswer;
+    if (dbAnswer) return { output: dbAnswer, source: "database" };
 
     const mswMatch = MSW_TOPICS.find((item) => item.pattern.test(lower));
-    if (mswMatch) return mswMatch.answer;
+    if (mswMatch) return { output: mswMatch.answer, source: "msw-curriculum" };
 
     const faqMatch = PORTAL_FAQS.find((item) => item.pattern.test(lower));
-    if (faqMatch) return faqMatch.answer;
+    if (faqMatch) return { output: faqMatch.answer, source: "portal-faq" };
 
     const mathAnswer = tryEvaluateMath(rawQuery);
-    if (mathAnswer) return mathAnswer;
+    if (mathAnswer) return { output: mathAnswer, source: "calculator" };
 
     return null;
+  }
+
+  async buildSmartResponse(query, context = {}, threadId = "default") {
+    const res = await this.buildSmartResponseWithMeta(query, context, threadId);
+    return res ? res.output : null;
   }
 
   getDefaultHelpMessage() {
@@ -616,58 +654,122 @@ class CampusBuddy {
       "• Calculators: 'my attendance eligibility', 'I attended 18 out of 30 classes for 75%', 'calculate my subject marks', or 'IAT 1 18 out of 50 how much needed in IAT 2?'\n" +
       "• Live Portal Data: 'latest notices', 'open scholarships', 'library books', 'fees and fines'\n" +
       "• Campus & Portal Guides: 'college location', 'attendance', 'grievance', 'exam info', 'reports'\n" +
-      "• MSW Curriculum: 'what is MSW', 'methods of social work', 'social casework', 'fieldwork', 'code of ethics'\n" +
-      "• General Knowledge & Math: 'Who is Dr. B.R. Ambedkar?', 'What is Maslow's hierarchy?', or '25 * 4'"
+      "• MSW Curriculum & Writing: 'what is MSW', 'methods of social work', 'career options after MSW', 'write a leave letter to HOD', 'tips for viva preparation'\n" +
+      "• General Knowledge & Math: 'Who is Dr. B.R. Ambedkar?', 'What is 75% of 40?', or connect a Groq/HuggingFace/Gemini API key for open AI chat!"
     );
   }
 
-  async generateResponse(query, threadId = "default", context = {}) {
+  async generateRichResponse(query, threadId = "default", context = {}) {
     const rawQuery = String(query || "").trim();
+    const activeProvider = getActiveLlmProvider();
+
     if (!rawQuery) {
-      return "Please type a question — I can help with attendance & marks calculations, MSW Portal features, live Notices, Scholarships, Library books, SEVA MSW College details, MSW academics, and general knowledge!";
+      return {
+        output:
+          "Please type a question — I can help with attendance & marks calculations, MSW Portal features, live Notices, Scholarships, Library books, SEVA MSW College details, MSW academics, and general knowledge!",
+        source: "guide",
+        followUps: suggestFollowUps("", "guide"),
+        provider: activeProvider,
+      };
     }
 
     try {
       const greetingResponse = this.matchGreeting(rawQuery);
       if (greetingResponse) {
         this.addToConversation(threadId, rawQuery, greetingResponse);
-        return greetingResponse;
+        return {
+          output: greetingResponse,
+          source: "greeting",
+          followUps: suggestFollowUps(rawQuery, "greeting"),
+          provider: activeProvider,
+        };
       }
 
-      // 1. Calculators + Live MSW database + SEVA MSW College + MSW academic curriculum + safe math
-      const smartResponse = await this.buildSmartResponse(rawQuery, context, threadId);
-      if (smartResponse) {
-        this.addToConversation(threadId, rawQuery, smartResponse);
-        return smartResponse;
+      // 1. Calculators + Live MSW database + Templates + MSW curriculum + FAQs + Safe math
+      const smartMatch = await this.buildSmartResponseWithMeta(rawQuery, context, threadId);
+      if (smartMatch && !context.regenerate) {
+        this.addToConversation(threadId, rawQuery, smartMatch.output);
+        return {
+          output: smartMatch.output,
+          source: smartMatch.source,
+          followUps: suggestFollowUps(rawQuery, smartMatch.source),
+          provider: activeProvider,
+        };
       }
 
-      // 2. If Gemini API key is configured, try Gemini for open-ended questions
-      if (process.env.GOOGLE_GEMINI_API_KEY && !process.env.GOOGLE_GEMINI_API_KEY.startsWith("replace_with_")) {
-        try {
-          const aiResponse = await geminiService.generateResponse(rawQuery, threadId);
-          if (aiResponse) {
-            this.addToConversation(threadId, rawQuery, aiResponse);
-            return aiResponse;
-          }
-        } catch (geminiErr) {
-          logger.warn("Gemini fallback triggered:", geminiErr.message);
-        }
+      // For factual calculators/DB, keep exact facts even on regenerate
+      if (smartMatch && (smartMatch.source === "calculator" || smartMatch.source === "database" || smartMatch.source === "summary")) {
+        return {
+          output: smartMatch.output,
+          source: smartMatch.source,
+          followUps: suggestFollowUps(rawQuery, smartMatch.source),
+          provider: activeProvider,
+        };
+      }
+
+      // 2. Try hosted open-source / cloud LLM (Groq -> Hugging Face -> Gemini) if configured
+      const llmResult = await queryOpenLlm({
+        query: rawQuery,
+        history: this.getConversation(threadId),
+        threadId,
+        regenerate: Boolean(context.regenerate),
+      });
+      if (llmResult?.output) {
+        this.addToConversation(threadId, rawQuery, llmResult.output);
+        return {
+          output: llmResult.output,
+          source: llmResult.source,
+          followUps: suggestFollowUps(rawQuery, llmResult.source),
+          provider: activeProvider,
+        };
+      }
+
+      if (smartMatch) {
+        this.addToConversation(threadId, rawQuery, smartMatch.output);
+        return {
+          output: smartMatch.output,
+          source: smartMatch.source,
+          followUps: suggestFollowUps(rawQuery, smartMatch.source),
+          provider: activeProvider,
+        };
       }
 
       // 3. Open General-Knowledge lookup (DuckDuckGo + Wikipedia) when no LLM key is present
-      const webAnswer = await fetchGeneralKnowledgeAnswer(rawQuery);
+      const webAnswer = await fetchGeneralKnowledgeAnswer(rawQuery, {
+        preferAlternate: Boolean(context.regenerate),
+      });
       if (webAnswer) {
         this.addToConversation(threadId, rawQuery, webAnswer);
-        return webAnswer;
+        return {
+          output: webAnswer,
+          source: "web-knowledge",
+          followUps: suggestFollowUps(rawQuery, "web-knowledge"),
+          provider: activeProvider,
+        };
       }
 
       const fallback = this.getDefaultHelpMessage();
       this.addToConversation(threadId, rawQuery, fallback);
-      return fallback;
+      return {
+        output: fallback,
+        source: "fallback",
+        followUps: suggestFollowUps(rawQuery, "fallback"),
+        provider: activeProvider,
+      };
     } catch (error) {
       logger.error("Error in MSW Assistant response", { error: error.message });
-      return this.getDefaultHelpMessage();
+      return {
+        output: this.getDefaultHelpMessage(),
+        source: "fallback",
+        followUps: suggestFollowUps(rawQuery, "fallback"),
+        provider: activeProvider,
+      };
     }
+  }
+
+  async generateResponse(query, threadId = "default", context = {}) {
+    const result = await this.generateRichResponse(query, threadId, context);
+    return result.output;
   }
 
   async generateThreadSummary(threadId = "default") {

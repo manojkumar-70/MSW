@@ -1,4 +1,5 @@
 import campusBuddy from "../services/campusBuddy.js";
+import { getActiveLlmProvider } from "../services/llmProvider.js";
 
 describe("MSW Assistant (campusBuddy) responses", () => {
   test("drafts SEVA MSW leave letter without routing to college address FAQ", async () => {
@@ -26,5 +27,15 @@ describe("MSW Assistant (campusBuddy) responses", () => {
     const summaryRes = await campusBuddy.generateResponse("summarize my conversation", "test-thread");
     expect(summaryRes).toContain("Recent chat summary");
     campusBuddy.closeThread("test-thread");
+  });
+
+  test("returns rich metadata with follow-ups and reports built-in provider without keys", async () => {
+    const rich = await campusBuddy.generateRichResponse("I attended 18 out of 30 classes", "rich-thread");
+    expect(rich.output).toContain("Need 18 consecutive class(es)");
+    expect(rich.source).toBe("calculator");
+    expect(Array.isArray(rich.followUps)).toBe(true);
+    expect(rich.followUps.length).toBeGreaterThan(0);
+    expect(getActiveLlmProvider()).toBe("built-in");
+    campusBuddy.closeThread("rich-thread");
   });
 });

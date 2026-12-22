@@ -4,7 +4,12 @@ import mongoose from "mongoose";
 import User from "../../models/User.js";
 import { ragAnswer } from "../../rag.js";
 import campusBuddy from "../../services/campusBuddy.js";
-import handleUserQuery from "../../controllers/CampusBuddy/campusBuddy.js";
+import handleUserQuery, {
+  getAssistantFeedbackStats,
+  getAssistantStatus,
+  submitAssistantFeedback,
+} from "../../controllers/CampusBuddy/campusBuddy.js";
+import { protect, restrictTo } from "../../controllers/authController.js";
 
 const router = Router();
 
@@ -51,11 +56,13 @@ router.post("/", optionalAuth, async (req, res) => {
   }
 });
 
+router.get("/status", getAssistantStatus);
 router.post("/query", optionalAuth, handleUserQuery);
-
 router.post("/clear", optionalAuth, (req, res) => {
   const threadId = req.user?._id ? String(req.user._id) : "default";
   return res.json({ status: "success", ...campusBuddy.clearConversation(threadId) });
 });
+router.post("/feedback", optionalAuth, submitAssistantFeedback);
+router.get("/feedback", protect, restrictTo("admin", "hod", "director"), getAssistantFeedbackStats);
 
 export default router;

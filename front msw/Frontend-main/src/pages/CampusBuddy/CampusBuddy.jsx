@@ -17,8 +17,13 @@ import {
 import AssistantIcon from "@mui/icons-material/Assistant";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import PersonIcon from "@mui/icons-material/Person";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SendIcon from "@mui/icons-material/Send";
+import ThumbDownIcon from "@mui/icons-material/ThumbDown";
+import ThumbDownOffAltIcon from "@mui/icons-material/ThumbDownOffAlt";
+import ThumbUpIcon from "@mui/icons-material/ThumbUp";
+import ThumbUpOffAltIcon from "@mui/icons-material/ThumbUpOffAlt";
 import { alpha } from "@mui/material/styles";
 import { useSnackbar } from "notistack";
 import api from "../../utils/axios";
@@ -120,7 +125,18 @@ const CampusBuddy = () => {
   });
   const [messageInput, setMessageInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [activeProvider, setActiveProvider] = useState("built-in");
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    api
+      .get("campus-buddy/status", { skipGlobalLoader: true })
+      .then((res) => {
+        const provider = res?.data?.data?.activeProvider;
+        if (provider) setActiveProvider(provider);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -178,16 +194,22 @@ const CampusBuddy = () => {
 
     try {
       const response = await api.post("campus-buddy/query", { query });
+      const payload = response?.data?.data || {};
       const output =
-        response?.data?.data?.output ||
+        payload.output ||
         response?.data?.answer ||
         "I couldn't fetch a response right now.";
+      if (payload.provider) setActiveProvider(payload.provider);
       setMessages((prev) => [
         ...prev,
         {
           id: `${Date.now()}-ai`,
           body: output,
           sender: "ai",
+          query,
+          source: payload.source || "assistant",
+          followUps: Array.isArray(payload.followUps) ? payload.followUps : [],
+          rating: null,
         },
       ]);
     } catch (error) {
@@ -201,10 +223,70 @@ const CampusBuddy = () => {
           id: `${Date.now()}-ai-error`,
           body: "I couldn't reach the MSW Assistant service right now (the server may be waking up). Please try again in a few seconds.",
           sender: "ai",
+          isError: true,
         },
       ]);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleRegenerate = async (targetMsg) => {
+    if (!targetMsg?.query || isLoading) return;
+    setIsLoading(true);
+    try {
+      const response = await api.post("campus-buddy/query", {
+        query: targetMsg.query,
+        regenerate: true,
+      });
+      const payload = response?.data?.data || {};
+      const output = payload.output || response?.data?.answer;
+      if (output) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === targetMsg.id
+              ? {
+                  ...m,
+                  body: output,
+                  source: payload.source || m.source,
+                  followUps: Array.isArray(payload.followUps) ? payload.followUps : m.followUps,
+                  rating: null,
+                }
+              : m
+          )
+        );
+      }
+    } catch {
+      enqueueSnackbar("Could not regenerate response right now.", { variant: "error" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRateMessage = async (targetMsg, rating) => {
+    if (!targetMsg?.query || targetMsg.rating === rating) return;
+    setMessages((prev) =>
+      prev.map((m) => (m.id === targetMsg.id ? { ...m, rating } : m))
+    );
+    try {
+      await api.post(
+        "campus-buddy/feedback",
+        {
+          query: targetMsg.query,
+          response: targetMsg.body,
+          rating,
+          source: targetMsg.source || "assistant",
+        },
+        { skipGlobalLoader: true }
+      );
+      enqueueSnackbar(
+        rating === "up"
+          ? "Thanks! Marked helpful."
+          : "Feedback saved to improve future answers.",
+        { variant: rating === "up" ? "success" : "info" }
+      );
+    } catch {
+      enqueueSnackbar("Feedback recorded locally.", { variant: "info" });
     }
   };
 
@@ -284,7 +366,11 @@ const CampusBuddy = () => {
             <Stack direction="row" spacing={0.8} alignItems="center" flexWrap="wrap" useFlexGap>
               <Chip
                 size="small"
-                label="Live Portal Data"
+                label={
+                  activeProvider === "built-in"
+                    ? "Engine: Portal + Web Q&A"
+                    : `Engine: ${activeProvider.toUpperCase()} + Portal`
+                }
                 sx={{ borderColor: alpha(accentColor, 0.4) }}
                 variant="outlined"
               />
@@ -337,58 +423,120 @@ const CampusBuddy = () => {
               }}
             >
               <Stack spacing={1.6}>
-                {messages.map((message) => {
+                {messages.map((message, index) => {
                   const isUser = message.sender === "user";
+                  const showActions = !isUser && message.id !== "welcome" && !message.isError;
+                  const isLatestAi = !isUser && index === messages.length - 1;
 
                   return (
-                    <Box
-                      key={message.id}
-                      sx={{
-                        display: "flex",
-                        justifyContent: isUser ? "flex-end" : "flex-start",
-                        gap: 1,
-                      }}
-                    >
-                      {!isUser && (
-                        <Avatar sx={{ bgcolor: accentColor, width: 34, height: 34 }}>
-                          <AssistantIcon sx={{ fontSize: 18 }} />
-                        </Avatar>
-                      )}
-                      <Paper
-                        elevation={0}
+                    <Box key={message.id}>
+                      <Box
                         sx={{
-                          ...(isUser ? surfaceStyles.userBubble : surfaceStyles.botBubble),
-                          px: 2,
-                          py: 1.5,
-                          borderRadius: 3,
-                          maxWidth: { xs: "85%", sm: "70%" },
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-word",
-                          position: "relative",
+                          display: "flex",
+                          justifyContent: isUser ? "flex-end" : "flex-start",
+                          gap: 1,
                         }}
                       >
-                        <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
-                          <Typography variant="body2" sx={{ lineHeight: 1.6, flexGrow: 1 }}>
+                        {!isUser && (
+                          <Avatar sx={{ bgcolor: accentColor, width: 34, height: 34 }}>
+                            <AssistantIcon sx={{ fontSize: 18 }} />
+                          </Avatar>
+                        )}
+                        <Paper
+                          elevation={0}
+                          sx={{
+                            ...(isUser ? surfaceStyles.userBubble : surfaceStyles.botBubble),
+                            px: 2,
+                            py: 1.5,
+                            borderRadius: 3,
+                            maxWidth: { xs: "85%", sm: "70%" },
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          <Typography variant="body2" sx={{ lineHeight: 1.6 }}>
                             {message.body}
                           </Typography>
-                          {!isUser && message.id !== "welcome" && (
-                            <Tooltip title="Copy response">
-                              <IconButton
-                                size="small"
-                                aria-label="Copy response"
-                                onClick={() => handleCopyMessage(message.body)}
-                                sx={{ ml: 0.5, mt: -0.5, mr: -0.75, opacity: 0.7, "&:hover": { opacity: 1 } }}
-                              >
-                                <ContentCopyIcon sx={{ fontSize: 15 }} />
-                              </IconButton>
-                            </Tooltip>
+                          {showActions && (
+                            <Stack
+                              direction="row"
+                              spacing={0.5}
+                              alignItems="center"
+                              justifyContent="flex-end"
+                              sx={{ mt: 1, pt: 0.75, borderTop: `1px solid ${alpha(theme.palette.divider, 0.6)}` }}
+                            >
+                              <Tooltip title="Helpful">
+                                <IconButton
+                                  size="small"
+                                  aria-label="Helpful"
+                                  color={message.rating === "up" ? "success" : "default"}
+                                  onClick={() => handleRateMessage(message, "up")}
+                                >
+                                  {message.rating === "up" ? (
+                                    <ThumbUpIcon sx={{ fontSize: 15 }} />
+                                  ) : (
+                                    <ThumbUpOffAltIcon sx={{ fontSize: 15 }} />
+                                  )}
+                                </IconButton>
+                              </Tooltip>
+                              <Tooltip title="Not helpful">
+                                <IconButton
+                                  size="small"
+                                  aria-label="Not helpful"
+                                  color={message.rating === "down" ? "warning" : "default"}
+                                  onClick={() => handleRateMessage(message, "down")}
+                                >
+                                  {message.rating === "down" ? (
+                                    <ThumbDownIcon sx={{ fontSize: 15 }} />
+                                  ) : (
+                                    <ThumbDownOffAltIcon sx={{ fontSize: 15 }} />
+                                  )}
+                                </IconButton>
+                              </Tooltip>
+                              {message.query && (
+                                <Tooltip title="Regenerate">
+                                  <IconButton
+                                    size="small"
+                                    aria-label="Regenerate response"
+                                    disabled={isLoading}
+                                    onClick={() => handleRegenerate(message)}
+                                  >
+                                    <RefreshIcon sx={{ fontSize: 15 }} />
+                                  </IconButton>
+                                </Tooltip>
+                              )}
+                              <Tooltip title="Copy response">
+                                <IconButton
+                                  size="small"
+                                  aria-label="Copy response"
+                                  onClick={() => handleCopyMessage(message.body)}
+                                >
+                                  <ContentCopyIcon sx={{ fontSize: 15 }} />
+                                </IconButton>
+                              </Tooltip>
+                            </Stack>
                           )}
+                        </Paper>
+                        {isUser && (
+                          <Avatar sx={{ bgcolor: accentColor, width: 34, height: 34 }}>
+                            <PersonIcon sx={{ fontSize: 18 }} />
+                          </Avatar>
+                        )}
+                      </Box>
+                      {isLatestAi && Array.isArray(message.followUps) && message.followUps.length > 0 && !isLoading && (
+                        <Stack direction="row" spacing={0.8} useFlexGap flexWrap="wrap" sx={{ pl: 5.5, mt: 0.8 }}>
+                          {message.followUps.map((followUp) => (
+                            <Chip
+                              key={followUp}
+                              size="small"
+                              label={followUp}
+                              variant="outlined"
+                              clickable
+                              onClick={() => sendMessage(followUp)}
+                              sx={{ borderColor: alpha(accentColor, 0.35), fontSize: "0.75rem" }}
+                            />
+                          ))}
                         </Stack>
-                      </Paper>
-                      {isUser && (
-                        <Avatar sx={{ bgcolor: accentColor, width: 34, height: 34 }}>
-                          <PersonIcon sx={{ fontSize: 18 }} />
-                        </Avatar>
                       )}
                     </Box>
                   );
