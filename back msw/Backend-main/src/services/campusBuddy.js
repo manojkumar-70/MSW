@@ -82,7 +82,48 @@ const PORTAL_FAQS = [
   },
 ];
 
+const LETTER_TEMPLATES = [
+  {
+    pattern: /\b(leave letter|leave application|sick leave|medical leave|permission letter|absence letter|half day leave)\b/i,
+    answer:
+      "Leave Application Template (edit brackets before sending):\n\n" +
+      "To,\nThe Head of Department / Principal,\nSEVA Master of Social Work College, Raichur\n\n" +
+      "Subject: Request for [Sick / Personal / Fieldwork] Leave on [Date(s)]\n\n" +
+      "Respected Sir/Madam,\n" +
+      "I am [Your Name] (USN: [Your USN]), studying in [Semester/Section] MSW. Kindly grant me leave on [Date(s)] due to [reason]. I assure you I will cover missed classes and fieldwork hours.\n\n" +
+      "Thanking you.\nSincerely,\n[Your Name] | [USN]",
+  },
+];
+
 const MSW_TOPICS = [
+  {
+    pattern: /\b(career|careers|jobs?|scope|salary|opportunities|future)\b.*\b(msw|social work)\b|\bafter msw\b/i,
+    answer:
+      "Career Opportunities after MSW (Master of Social Work):\n" +
+      "1. Healthcare & Mental Health: Medical Social Worker, Psychiatric Social Worker (Hospitals, NIMHANS, Rehab Centers)\n" +
+      "2. NGOs & Development Sector: Project Coordinator, CSR Executive, Community Development Officer, Advocacy Lead\n" +
+      "3. Corporate & Industry: HR Executive, Employee Welfare Officer, Industrial Relations, CSR Manager\n" +
+      "4. Government & International Agencies: CDPO / ICDS, Child Protection Officer, Probation Officer, UNICEF / WHO / UNDP\n" +
+      "5. Academics & Research: UGC-NET, Research Associate, Lecturer / Ph.D. in Social Work.",
+  },
+  {
+    pattern: /\b(viva|oral exam|project defense|viva tips|viva questions?)\b/i,
+    answer:
+      "Viva Preparation Guide (MSW Fieldwork & Portal Project):\n" +
+      "• MSW Fieldwork Viva: Clearly explain your agency profile, target beneficiaries, social work methods applied (Casework, Group Work, Community Organization), ethical principles (Biestek), and measurable outcomes.\n" +
+      "• MSW Portal Mini-Project Viva: Highlight the React + Material-UI frontend, Node.js/Express + MongoDB Atlas backend, JWT Role-Based Access (Admin/HOD/Faculty/Student), Class Attendance (P/A), Scorecard, Library QR/ISBN Scanner, Fees, Notices, Scholarships, and MSW Assistant calculators.\n" +
+      "• Tip: Keep answers structured (Problem → Action/Method → Outcome).",
+  },
+  {
+    pattern: /\b(fieldwork report|recording|process recording|summary recording|case record)\b/i,
+    answer:
+      "MSW Fieldwork Recording Format:\n" +
+      "1. Agency & Visit Details (Date, Duration, Setting)\n" +
+      "2. Objectives of the Visit\n" +
+      "3. Work Done / Observations (Chronological activities or Process Recording verbatim)\n" +
+      "4. Social Work Methods, Skills & Principles Applied\n" +
+      "5. Reflections, Challenges Faced & Plan for Next Visit.",
+  },
   {
     pattern: /\b(what is msw|master of social work|about msw|social work definition|what is social work)\b/i,
     answer:
@@ -258,14 +299,27 @@ function tryEvaluateMath(rawQuery) {
   }
 }
 
+function isGenerativeWritingPrompt(rawQuery) {
+  return /^\s*(write|draft|compose|create|generate|prepare|tips\s+for|suggest|how\s+to\s+prepare)\b/i.test(
+    rawQuery
+  );
+}
+
 async function fetchGeneralKnowledgeAnswer(rawQuery) {
-  const searchQuery = rawQuery
+  if (isGenerativeWritingPrompt(rawQuery)) {
+    return null;
+  }
+
+  let searchQuery = rawQuery
     .replace(
       /^(who is|who was|who are|what is|what was|what are|what does|where is|when was|when did|why is|why are|how does|how do|meaning of|difference between|explain|define|tell me about|give me info on|about)\s+/i,
       ""
     )
     .replace(/[?!.]+$/g, "")
     .trim();
+
+  // Expand MSW to avoid Wikipedia/DDG resolving to Microsoft Windows / unrelated software
+  searchQuery = searchQuery.replace(/\bmsw\b/gi, "Master of Social Work");
 
   const effectiveQuery = searchQuery || rawQuery.trim();
   if (!effectiveQuery || effectiveQuery.length < 2) {
@@ -466,51 +520,69 @@ class CampusBuddy {
       return "Open 'Fees' in the sidebar to view Academic Fees, Exam Fees, and Library Fines, and pay to generate an instant Receipt ID.";
     }
 
-    if (/\b(my mentor|who is my mentor|my mentees|assigned mentor|mentorship)\b/i.test(lower) && this.isDbConnected() && user?._id) {
-      const asMentee = await Mentorship.find({ menteeId: user._id }).lean();
-      if (asMentee.length > 0) {
-        const mentors = await User.find({ _id: { $in: asMentee.map((m) => m.mentorId) } })
-          .select("name email department phone")
-          .lean();
-        if (mentors.length > 0) {
-          const list = mentors
-            .map((m, i) => `${i + 1}. ${m.name} (${m.department || "MSW"}) — ${m.email}${m.phone ? ` | ${m.phone}` : ""}`)
-            .join("\n");
-          return `Your Assigned Faculty Mentor:\n${list}`;
-        }
+    if (/\b(my mentor|who is my mentor|my mentees|assigned mentor|mentorship)\b/i.test(lower)) {
+      if (!user?._id) {
+        return "Please sign in with your institutional account so I can look up your assigned Faculty Mentor or Mentees. Once logged in, you can also view mentors under 'Mentor Allocation' in the sidebar.";
       }
-      const asMentor = await Mentorship.find({ mentorId: user._id }).lean();
-      if (asMentor.length > 0) {
-        const mentees = await User.find({ _id: { $in: asMentor.map((m) => m.menteeId) } })
-          .select("name email usn sem section")
-          .lean();
-        if (mentees.length > 0) {
-          const list = mentees
-            .slice(0, 8)
-            .map((s, i) => `${i + 1}. ${s.name}${s.usn ? ` (${s.usn})` : ""} — ${s.email}`)
-            .join("\n");
-          return `Your Assigned Mentees (${mentees.length}):\n${list}`;
+      if (this.isDbConnected()) {
+        const asMentee = await Mentorship.find({ menteeId: user._id }).lean();
+        if (asMentee.length > 0) {
+          const mentors = await User.find({ _id: { $in: asMentee.map((m) => m.mentorId) } })
+            .select("name email department phone")
+            .lean();
+          if (mentors.length > 0) {
+            const list = mentors
+              .map((m, i) => `${i + 1}. ${m.name} (${m.department || "MSW"}) — ${m.email}${m.phone ? ` | ${m.phone}` : ""}`)
+              .join("\n");
+            return `Your Assigned Faculty Mentor:\n${list}`;
+          }
         }
+        const asMentor = await Mentorship.find({ mentorId: user._id }).lean();
+        if (asMentor.length > 0) {
+          const mentees = await User.find({ _id: { $in: asMentor.map((m) => m.menteeId) } })
+            .select("name email usn sem section")
+            .lean();
+          if (mentees.length > 0) {
+            const list = mentees
+              .slice(0, 8)
+              .map((s, i) => `${i + 1}. ${s.name}${s.usn ? ` (${s.usn})` : ""} — ${s.email}`)
+              .join("\n");
+            return `Your Assigned Mentees (${mentees.length}):\n${list}`;
+          }
+        }
+        return "No mentor or mentee allocation is linked to your account yet. Check 'Mentor Allocation' or contact your HOD.";
       }
     }
 
-    if (/\b(my meetings?|upcoming meetings?|scheduled meetings?|next meeting)\b/i.test(lower) && this.isDbConnected() && user?._id) {
-      const meetings = await Meeting.find({ recipients: user._id }).sort({ start: 1 }).limit(5).lean();
-      if (meetings.length > 0) {
-        const list = meetings
-          .map((m, i) => `${i + 1}. ${m.title} (${m.type}) — ${m.start} to ${m.end} @ ${m.location}`)
-          .join("\n");
-        return `Your Scheduled Meetings:\n${list}`;
+    if (/\b(my meetings?|upcoming meetings?|scheduled meetings?|next meeting)\b/i.test(lower)) {
+      if (!user?._id) {
+        return "Please sign in to view your upcoming meetings, or open 'Meetings' / 'PTM' in the sidebar.";
       }
-      return "You have no meetings scheduled right now. Check the 'Meetings' calendar in the sidebar for updates.";
+      if (this.isDbConnected()) {
+        const meetings = await Meeting.find({ recipients: user._id }).sort({ start: 1 }).limit(5).lean();
+        if (meetings.length > 0) {
+          const list = meetings
+            .map((m, i) => `${i + 1}. ${m.title} (${m.type}) — ${m.start} to ${m.end} @ ${m.location}`)
+            .join("\n");
+          return `Your Scheduled Meetings:\n${list}`;
+        }
+        return "You have no meetings scheduled right now. Check the 'Meetings' calendar in the sidebar for updates.";
+      }
     }
 
     return null;
   }
 
-  async buildSmartResponse(query, context = {}) {
+  async buildSmartResponse(query, context = {}, threadId = "default") {
     const rawQuery = String(query || "").trim();
     const lower = rawQuery.toLowerCase();
+
+    if (/\b(summarize|summary|recap)\b/i.test(lower) && /\b(chat|conversation|history|discussion|messages)\b/i.test(lower)) {
+      return await this.generateThreadSummary(threadId);
+    }
+
+    const letterMatch = LETTER_TEMPLATES.find((item) => item.pattern.test(lower));
+    if (letterMatch) return letterMatch.answer;
 
     const wantsAttendance = isAttendanceCalculationQuery(rawQuery);
     const wantsMarks = isMarksCalculationQuery(rawQuery);
@@ -526,11 +598,11 @@ class CampusBuddy {
     const dbAnswer = await this.resolveDatabaseIntents(rawQuery, lower, context.user);
     if (dbAnswer) return dbAnswer;
 
-    const faqMatch = PORTAL_FAQS.find((item) => item.pattern.test(lower));
-    if (faqMatch) return faqMatch.answer;
-
     const mswMatch = MSW_TOPICS.find((item) => item.pattern.test(lower));
     if (mswMatch) return mswMatch.answer;
+
+    const faqMatch = PORTAL_FAQS.find((item) => item.pattern.test(lower));
+    if (faqMatch) return faqMatch.answer;
 
     const mathAnswer = tryEvaluateMath(rawQuery);
     if (mathAnswer) return mathAnswer;
@@ -563,7 +635,7 @@ class CampusBuddy {
       }
 
       // 1. Calculators + Live MSW database + SEVA MSW College + MSW academic curriculum + safe math
-      const smartResponse = await this.buildSmartResponse(rawQuery, context);
+      const smartResponse = await this.buildSmartResponse(rawQuery, context, threadId);
       if (smartResponse) {
         this.addToConversation(threadId, rawQuery, smartResponse);
         return smartResponse;
@@ -603,8 +675,8 @@ class CampusBuddy {
     if (!conversation || conversation.length === 0) {
       return "No conversation history found.";
     }
-    const topics = conversation.map((c) => c.query).slice(0, 3).join("; ");
-    return `Summary: Discussed ${topics}.\nProblem resolved: Yes`;
+    const topics = conversation.map((c) => c.query).slice(-3).join("; ");
+    return `Recent chat summary (${conversation.length} exchange(s)): Discussed ${topics}.`;
   }
 
   closeThread(threadId = "default") {

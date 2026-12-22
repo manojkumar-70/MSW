@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   Avatar,
   Box,
@@ -6,6 +6,7 @@ import {
   Card,
   Chip,
   Container,
+  IconButton,
   Paper,
   Stack,
   TextField,
@@ -14,18 +15,20 @@ import {
   useTheme,
 } from "@mui/material";
 import AssistantIcon from "@mui/icons-material/Assistant";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import PersonIcon from "@mui/icons-material/Person";
 import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import SendIcon from "@mui/icons-material/Send";
 import { alpha } from "@mui/material/styles";
 import { useSnackbar } from "notistack";
 import api from "../../utils/axios";
+import { AuthContext } from "../../context/AuthContext";
 import logger from "../../utils/logger.js";
 
 const INITIAL_MESSAGES = [
   {
     id: "welcome",
-    body: "Hey, I'm your MSW Assistant! Ask me to calculate your attendance eligibility & classes needed, subject marks needed to pass/score higher, or ask about notices, scholarships, library books, fees, MSW studies, or any general question.",
+    body: "Hey, I'm your MSW Assistant! Ask me to calculate your attendance eligibility & classes needed, subject marks needed to pass/score higher, draft a leave letter, check notices, scholarships, library books, fees, MSW studies/viva/career, or any general question.",
     sender: "ai",
   },
 ];
@@ -37,8 +40,11 @@ const quickOptions = [
   "Scholarships",
   "Library Books",
   "Fees & Fines",
-  "College Location",
+  "Leave Letter",
+  "Career After MSW",
+  "MSW Viva Tips",
   "MSW Methods",
+  "College Location",
 ];
 
 const quickOptionPrompts = {
@@ -48,8 +54,11 @@ const quickOptionPrompts = {
   "Scholarships": "What scholarships are currently open?",
   "Library Books": "Which library books are available?",
   "Fees & Fines": "How do I check and pay my fees or library fines?",
-  "College Location": "Where is SEVA MSW College located and what are the contact details?",
+  "Leave Letter": "Write a leave letter to HOD",
+  "Career After MSW": "What are career options after MSW?",
+  "MSW Viva Tips": "Tips for viva preparation",
   "MSW Methods": "What are the methods of social work?",
+  "College Location": "Where is SEVA MSW College located and what are the contact details?",
 };
 
 const CampusBuddyHeader = () => {
@@ -92,13 +101,34 @@ const CampusBuddyHeader = () => {
 const CampusBuddy = () => {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
+  const { user } = useContext(AuthContext);
   const isLight = theme.palette.mode === "light";
   const accentColor = isLight ? theme.palette.primary.main : theme.palette.info.main;
+  const storageKey = `msw_assistant_chat_${user?._id || "guest"}`;
 
-  const [messages, setMessages] = useState(INITIAL_MESSAGES);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return INITIAL_MESSAGES;
+  });
   const [messageInput, setMessageInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify(messages.slice(-40)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [messages, storageKey]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -178,9 +208,24 @@ const CampusBuddy = () => {
     }
   };
 
-  const handleClearChat = () => {
+  const handleClearChat = async () => {
     setMessages(INITIAL_MESSAGES);
     setMessageInput("");
+    try {
+      sessionStorage.removeItem(storageKey);
+      await api.post("campus-buddy/clear");
+    } catch {
+      // Local reset succeeds even if backend reset fails
+    }
+  };
+
+  const handleCopyMessage = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      enqueueSnackbar("Copied response", { variant: "success" });
+    } catch {
+      enqueueSnackbar("Could not copy response", { variant: "warning" });
+    }
   };
 
   const handleKeyDown = (event) => {
@@ -319,11 +364,26 @@ const CampusBuddy = () => {
                           maxWidth: { xs: "85%", sm: "70%" },
                           whiteSpace: "pre-wrap",
                           wordBreak: "break-word",
+                          position: "relative",
                         }}
                       >
-                        <Typography variant="body2" sx={{ lineHeight: 1.6 }}>
-                          {message.body}
-                        </Typography>
+                        <Stack direction="row" spacing={1} alignItems="flex-start" justifyContent="space-between">
+                          <Typography variant="body2" sx={{ lineHeight: 1.6, flexGrow: 1 }}>
+                            {message.body}
+                          </Typography>
+                          {!isUser && message.id !== "welcome" && (
+                            <Tooltip title="Copy response">
+                              <IconButton
+                                size="small"
+                                aria-label="Copy response"
+                                onClick={() => handleCopyMessage(message.body)}
+                                sx={{ ml: 0.5, mt: -0.5, mr: -0.75, opacity: 0.7, "&:hover": { opacity: 1 } }}
+                              >
+                                <ContentCopyIcon sx={{ fontSize: 15 }} />
+                              </IconButton>
+                            </Tooltip>
+                          )}
+                        </Stack>
                       </Paper>
                       {isUser && (
                         <Avatar sx={{ bgcolor: accentColor, width: 34, height: 34 }}>
