@@ -1,35 +1,39 @@
-import { useState, useEffect } from "react";
+import { useContext, useState, useEffect } from "react";
+import { AuthContext } from "../context/AuthContext";
 import api from "../utils/axios";
 
-import logger from "../utils/logger.js";
-const useUnreadNotifications = () => {
-  const [unreadNotifications, setUnreadNotifications] = useState([]);
-  const USER_ID = "6440827f7b7d9337a2202d16"; //This will be replaced later
+export function useUnreadNotifications() {
+  const { user } = useContext(AuthContext);
+  const id = user?._id;
+  const [unreadNotifications, setUnread] = useState([]);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(v => v + 1);
+
   useEffect(() => {
-    const fetchUnreadNotifications = async () => {
-      try {
-        const response = await api.get(`/notifications/${USER_ID}?unread=true`);
-        logger.info(response.data);
-        setUnreadNotifications(response.data.notifications);
-      } catch (error) {
-        logger.error("Error fetching unread notifications:", error);
-      }
-    };
+    setUnread([]);
+    setError("");
+    if (!id) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    api.get(`/notifications/${id}?unread=true`, { signal }).then(({ data }) => {
+      if (!signal.aborted) setUnread(data.notifications || []);
+    }).catch(() => {
+      if (!signal.aborted) setError("Could not load notifications.");
+    });
+    return () => controller.abort();
+  }, [id, revision]);
 
-    fetchUnreadNotifications();
-  }, []);
-
-  const markAllAsRead = () => {
-    setUnreadNotifications(
-      unreadNotifications.map((notification) => ({
-        ...notification,
-        isUnRead: false,
-      }))
-    );
+  const markAllAsRead = async () => {
+    try {
+      await api.patch("/notifications/read");
+      refresh();
+    } catch {
+      setError("Could not update notifications.");
+    }
   };
 
-  return { unreadNotifications, markAllAsRead };
-};
+  return { unreadNotifications, markAllAsRead, error, refresh };
+}
 
-export { useUnreadNotifications };
 export default useUnreadNotifications;

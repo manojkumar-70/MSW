@@ -4,7 +4,6 @@ import {
   stopGlobalLoading,
 } from "./globalLoadingBus";
 
-import logger from "./logger.js";
 
 const GLOBAL_LOADER_FLAG = "__globalLoaderTracked";
 const shouldTrackGlobalLoader = (config) => !config?.skipGlobalLoader;
@@ -20,6 +19,7 @@ import { BASE_URL } from "../config";
 const api = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,
+  timeout: 30000,
 });
 
 // Add a request interceptor
@@ -58,9 +58,14 @@ api.interceptors.response.use(
       const isAuthPage =
         window.location.pathname.startsWith("/login") ||
         window.location.pathname.startsWith("/forgot-password") ||
-        window.location.pathname.startsWith("/reset-password");
+        window.location.pathname.startsWith("/reset-password") ||
+        window.location.pathname.startsWith("/resetPassword") ||
+        window.location.pathname.startsWith("/signup");
 
-      if (!isAuthPage) {
+      const token = localStorage.getItem("token");
+      if (!isAuthPage && token && error.config?.headers?.Authorization === `Bearer ${token}`) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
         sessionStorage.setItem("postLoginRedirectPath", currentPath);
         window.location.assign(
           `/login?redirect=${encodeURIComponent(currentPath)}`
@@ -68,16 +73,11 @@ api.interceptors.response.use(
       }
     }
 
-    if (import.meta.env.DEV) {
-      logger.error("Axios Error Details:", {
-        status,
-        data: error.response?.data,
-        headers: error.response?.headers,
-      });
-    }
-
     const message =
-      error.response?.data?.message || "An error occurred. Please try again.";
+      error.response?.data?.message ||
+      (error.code === "ECONNABORTED"
+        ? "The request timed out. Check your connection and try again."
+        : "An error occurred. Please try again.");
 
     error.message = message;
     return Promise.reject(error);

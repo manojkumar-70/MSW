@@ -1,3 +1,4 @@
+import { admin, accountUpdate, ownOrStaff, staff } from "../utils/access.js";
 import { Router } from "express";
 import {
   getAllUsers,
@@ -48,7 +49,10 @@ const router = Router();
  *       400:
  *         description: Bad request
  */
-router.post("/signup", signup);
+router.post("/signup", (req, res, next) => {
+  if (req.body.roleName === "student") return next();
+  protect(req, res, err => err ? next(err) : admin(req, res, next));
+}, signup);
 
 /**
  * @swagger
@@ -157,7 +161,8 @@ router.get("/logout", logout);
  *       200:
  *         description: User details
  */
-router.get("/usn/:usn", getUserByUSN);
+router.use(protect);
+router.get("/usn/:usn", staff, getUserByUSN);
 
 /**
  * @swagger
@@ -190,7 +195,7 @@ router.get("/usn/:usn", getUserByUSN);
  */
 router.route("/")
   .get(getAllUsers)
-  .post(createUser);
+  .post(admin, createUser);
 
 /**
  * @swagger
@@ -247,9 +252,9 @@ router.route("/")
  *         description: User deleted
  */
 router.route("/:id")
-  .get(getUser)
-  .patch(updateUser)
-  .delete(deleteUser);
+  .get(ownOrStaff, getUser)
+  .patch(accountUpdate, updateUser)
+  .delete(admin, deleteUser);
 
 /**
  * @swagger
@@ -268,7 +273,7 @@ router.route("/:id")
  *       200:
  *         description: List of user threads
  */
-router.route("/:id/threads").get(getAllThreadsOfUser);
+router.route("/:id/threads").get(ownOrStaff, getAllThreadsOfUser);
 
 router.post("/reset-password", protect, resetPassword);
 

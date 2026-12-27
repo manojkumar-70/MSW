@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Box, Fab, Tooltip } from "@mui/material";
 import AssistantIcon from "@mui/icons-material/Assistant";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -15,7 +15,7 @@ const DashboardLayout = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useContext(AuthContext);
-  const hideAssistantFab = ["/campus-buddy", "/chat", "/thread", "/mentor-mentee-conversation"].some(
+  const hideAssistantFab = ["/campus-buddy", "/chat", "/thread", "/mentor-mentee-conversation", "/faculty/mentor-mentee-conversation"].some(
     (prefix) => location.pathname.startsWith(prefix)
   );
   const isNonMobile = useResponsive("up", "sm");
@@ -25,6 +25,9 @@ const DashboardLayout = () => {
   useEffect(() => {
     setIsSidebarOpen(isNonMobile);
   }, [isNonMobile]);
+  useEffect(() => {
+    if (!isNonMobile) setIsSidebarOpen(false);
+  }, [location.pathname, isNonMobile]);
 
   useEffect(() => {
     if (!user?._id) {

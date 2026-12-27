@@ -11,7 +11,7 @@ class GeminiService {
     
     // Configure the model
     this.modelName = "gemini-2.5-pro";
-    this.model = this.genAI.getGenerativeModel({ model: this.modelName });
+    this.model = this.genAI.getGenerativeModel({ model: this.modelName }, { timeout: 8000 });
     
     console.log(`Initialized Google Gemini API with model: ${this.modelName}`);
     
@@ -39,7 +39,7 @@ Response Guidelines:
 1. Be clear, helpful, accurate, and concise (2-5 sentences unless more detail is requested).
 2. Answer campus, MSW curriculum/fieldwork, portal navigation, and general knowledge questions directly without refusing benign topics.
 3. Avoid robotic meta-phrases like "As an AI language model".
-4. Never mention VTU or Bangalore — SEVA MSW College is in Raichur, Karnataka (Veerashaiva Samaja Building, 2nd Floor, Lingsugur Road, Raichur - 584101 | Phone: +91 9448815926 | Email: sevamsw@gmail.com) and is affiliated to Raichur University.
+4. SEVA Master of Social Work College is in Raichur, Karnataka (Veerashaiva Samaja Building, 2nd Floor, Lingsugur Road, Raichur - 584101 | Phone: +91 9448815926 | Email: sevamsw@gmail.com) and is affiliated to Raichur University.
 
 MSW Portal Features:
 Notices & Circulars, Scholarships, Library Catalog & ISBN Scanner, Faculty Take Attendance & Student Attendance, Fees & Library Fines, Grievance Tracking, Mentor-Mentee Guidance, Scorecard & Academic Records, Career Review & Placements, and Excel Reports.`;
@@ -69,7 +69,6 @@ Notices & Circulars, Scholarships, Library Catalog & ISBN Scanner, Faculty Take 
         this.conversations[threadId] = this.conversations[threadId].slice(-20);
       }
       
-      console.log(`Generated response with ${this.modelName} for query: "${query}"`);
       return response;
     } catch (error) {
       logger.error("Error in Google Gemini API call", {

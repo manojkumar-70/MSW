@@ -2,12 +2,10 @@ import { useCallback, useMemo, useState } from "react";
 import {
   Box,
   Button,
-  CircularProgress,
   Typography,
   Container,
   Paper,
   Stack,
-  Divider,
   Alert,
   List,
   ListItem,
@@ -16,9 +14,7 @@ import {
 import {
   FileDownload as FileDownloadIcon,
   CloudUpload as CloudUploadIcon,
-  HelpOutline as HelpOutlineIcon
 } from "@mui/icons-material";
-import { alpha, useTheme } from "@mui/material/styles";
 import Papa from "papaparse";
 import api from "../../utils/axios";
 import useDraftPersistence from "../../hooks/useDraftPersistence";
@@ -26,8 +22,6 @@ import { resolveDraftScopeId } from "../../utils/draftScope";
 import { recordAdminUploadSession } from "../../utils/uploadHistory";
 
 const AddTylMarks = () => {
-  const theme = useTheme();
-  const isLight = theme.palette.mode === "light";
 
   const [processing, setProcessing] = useState(false);
   const [successCount, setSuccessCount] = useState(0);
@@ -101,7 +95,7 @@ const AddTylMarks = () => {
       100, 100, 0, 0
     ];
     const exampleRow = [
-      1, "student@example.com", "AAMITH PRAMOD", "1CR23IS001", "9148164893", "ISE",
+      1, "student@example.com", "AAMITH PRAMOD", "MSW24001", "9148164893", "MSW",
 
     ];
     const csv = Papa.unparse([headers, TotalMarks, passingRow, exampleRow], { quotes: true });

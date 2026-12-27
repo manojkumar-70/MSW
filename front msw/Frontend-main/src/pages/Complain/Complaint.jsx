@@ -24,8 +24,8 @@ export default function ComplaintForm() {
   const targetUserId = searchParams.get("menteeId") || user?._id;
 
   const [isDataFetched, setIsDataFetched] = useState(false);
-  const [isEditable, setIsEditable] = useState(true);
   const [existingComplaint, setExistingComplaint] = useState(null);
+  const isEditable = user?._id === targetUserId && existingComplaint?.status !== "Resolved";
 
   const methods = useForm({ defaultValues: DEFAULT_VALUES });
   const {
@@ -40,7 +40,7 @@ export default function ComplaintForm() {
     const fetchComplaint = async () => {
       try {
         const resp = await api.get(`/complaint/${targetUserId}`);
-        const data = resp.data;
+        const data = resp.data.data.complaint;
         reset({
           complaintSubject: data.complaintSubject || "",
           complaintDescription: data.complaintDescription || "",
@@ -73,6 +73,7 @@ export default function ComplaintForm() {
         resp = await api.post("/complaint", requestData);
       }
 
+      setExistingComplaint(resp.data.data.complaint);
       enqueueSnackbar("Complaint submitted successfully!", { variant: "success" });
     } catch (error) {
       logger.error("Error submitting complaint:", error);

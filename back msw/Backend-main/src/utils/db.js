@@ -14,10 +14,10 @@ const uri = mongoUri.replace("<PASSWORD>", process.env.DATABASE_PASSWORD || "");
 async function connectDB() {
   try {
     // family : Use IPv4, skip trying IPv6
-    await Mongoose.connect(uri, { family: 4 });
+    await Mongoose.connect(uri, { family: 4, serverSelectionTimeoutMS: 10000, socketTimeoutMS: 30000 });
     logger.info("DB CONNECTED SUCCESSFULLY!");
   } catch (error) {
-    console.error("Failed to connect to the database:", error);
+    console.error("Database connection failed", error.name);
     process.exit(1);
   }
 }

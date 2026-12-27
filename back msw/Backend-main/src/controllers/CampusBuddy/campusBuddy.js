@@ -5,8 +5,11 @@ import campusBuddy from "../../services/campusBuddy.js";
 import AssistantFeedback from "../../models/AssistantFeedback.js";
 import { getActiveLlmProvider } from "../../services/llmProvider.js";
 
-export const handleUserQuery = catchAsync(async (req, res) => {
+export const handleUserQuery = catchAsync(async (req, res, next) => {
   const userInput = req.body.query ?? req.body.question ?? "";
+  if (typeof userInput !== "string" || !userInput.trim() || userInput.length > 2000) {
+    return next(new AppError("Enter a question of up to 2000 characters", 400));
+  }
   const threadId = req.user?._id ? String(req.user._id) : "default";
   const result = await campusBuddy.generateRichResponse(userInput, threadId, {
     user: req.user || null,
@@ -39,9 +42,10 @@ export const submitAssistantFeedback = catchAsync(async (req, res, next) => {
     return next(new AppError("Query, response, and rating ('up' or 'down') are required", 400));
   }
 
-  let feedback = null;
-  if (mongoose.connection?.readyState === 1) {
-    feedback = await AssistantFeedback.create({
+  if (mongoose.connection?.readyState !== 1) {
+    return next(new AppError("Feedback storage is unavailable. Please retry.", 503));
+  }
+  const feedback = await AssistantFeedback.create({
       userId: req.user?._id || null,
       userRole: req.user?.roleName || "guest",
       query: String(query).slice(0, 2000),
@@ -49,8 +53,7 @@ export const submitAssistantFeedback = catchAsync(async (req, res, next) => {
       rating,
       comment: String(comment || "").slice(0, 500),
       source: String(source || "assistant").slice(0, 50),
-    });
-  }
+  });
 
   res.status(201).json({
     status: "success",

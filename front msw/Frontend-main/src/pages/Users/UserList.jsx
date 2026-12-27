@@ -1,3 +1,5 @@
+import PropTypes from "prop-types";
+import { AuthContext } from "../../context/AuthContext";
 import React, { useState, useCallback } from "react";
 import {
   Box,
@@ -25,9 +27,7 @@ import {
   Stack,
   Chip,
   Card,
-  CardHeader,
   CardContent,
-  InputAdornment,
   alpha,
   useMediaQuery,
 } from "@mui/material";
@@ -47,6 +47,7 @@ import { getAvatarSrc, getAvatarFallbackText } from "../../utils/avatarResolver"
 
 import logger from "../../utils/logger.js";
 function UserList({ onEdit }) {
+  const canEdit = React.useContext(AuthContext).user?.roleName === "admin";
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
   const isSmDown = useMediaQuery(theme.breakpoints.down("sm"));
@@ -122,6 +123,7 @@ function UserList({ onEdit }) {
   };
 
   const handleDelete = (user) => {
+    setSelectedUsers([]);
     setSelectedUser(user);
     setOpenDialog(true);
   };
@@ -133,44 +135,11 @@ function UserList({ onEdit }) {
 
   const handleConfirmDelete = async () => {
     try {
-      const deleteUserAndRelatedData = async (userId) => {
-        const deletePromises = [
-          // User core data
-          api.delete(`/users/${userId}`), // Delete user account
-          api.delete(`/notifications/${userId}`), // Delete user notifications
-          
-          // Student related data
-          api.delete(`/students/academic/${userId}`), // Delete academic data
-          api.delete(`/activity-data/activity${userId}`), //delete activity data
-          api.delete(`/v1/admissions/${userId}`), // Delete admission data
-          api.delete(`/students/attendance/${userId}`), // Delete attendance data
-          api.delete(`/career-counselling/career/${userId}`), // Delete career data
-          api.delete(`/career-counselling/clubevent/${userId}`), // Delete club event data
-          api.delete(`/career-counselling/clubs/${userId}`), // Delete clubs data
-          api.delete(`/v1/contact-details/${userId}`), // Delete contact details
-          api.delete(`/students/external/${userId}`), // Delete external marks
-          api.delete(`/hobbies-data/${userId}`), // Delete hobbies data
-          api.delete(`/students/Iat/${userId}`), // Delete IAT marks
-          api.delete(`/internship/${userId}`), // Delete internship data
-          api.delete(`/v1/local-guardians/${userId}`), // Delete local guardian data
-          api.delete(`/meetings/${userId}`), // Delete local guardian data
-          
-          // Faculty related data
-          api.delete(`/faculty/profile/${userId}`), // Delete faculty profile if exists
-        ];
-  
-        try {
-          await Promise.allSettled(deletePromises);
-          logger.info(`Successfully processed deletion for user ${userId}`);
-        } catch (error) {
-          logger.error(`Error deleting data for user ${userId}:`, error);
-          throw error;
-        }
-      };
-  
+      const deleteAccount = userId => api.delete(`/users/${userId}`);
+
       if (selectedUsers.length > 0) {
         // Bulk delete
-        await Promise.all(selectedUsers.map(deleteUserAndRelatedData));
+        await Promise.all(selectedUsers.map(deleteAccount));
         setUsers((prevUsers) =>
           prevUsers.filter((user) => !selectedUsers.includes(user._id))
         );
@@ -180,7 +149,7 @@ function UserList({ onEdit }) {
         setSelectedUsers([]);
       } else if (selectedUser) {
         // Single user delete
-        await deleteUserAndRelatedData(selectedUser._id);
+        await deleteAccount(selectedUser._id);
         setUsers((prevUsers) =>
           prevUsers.filter((user) => user._id !== selectedUser._id)
         );
@@ -193,6 +162,7 @@ function UserList({ onEdit }) {
       handleClose();
   
     } catch (error) {
+      await getAllUsers();
       logger.error("Delete operation failed:", error);
       enqueueSnackbar(error.message || "Failed to delete user(s)", {
         variant: "error"
@@ -285,7 +255,7 @@ function UserList({ onEdit }) {
           <Button
             variant="contained"
             color="error"
-            disabled={selectedUsers.length === 0}
+            disabled={!canEdit || selectedUsers.length === 0}
             onClick={() => setOpenDialog(true)}
             startIcon={<DeleteIcon />}
             size="small"
@@ -487,14 +457,14 @@ function UserList({ onEdit }) {
                         <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>{user.section || user.profile?.section || "N/A"}</TableCell>
                         <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>{user.sem || "N/A"}</TableCell>
                         <TableCell>
-                          <IconButton onClick={(event) => handleClick(event, user)}>
+                          <IconButton aria-label="Account actions" disabled={!canEdit} onClick={(event) => handleClick(event, user)}>
                             <MoreVertIcon />
                           </IconButton>
                           <Menu
                             id="simple-menu"
                             anchorEl={anchorEl}
                             keepMounted
-                            open={Boolean(anchorEl)}
+                            open={Boolean(anchorEl) && selectedUser?._id === user._id}
                             onClose={handleClose}
                           >
                             <MenuItem onClick={() => handleEdit(selectedUser)}>
@@ -549,8 +519,8 @@ function UserList({ onEdit }) {
         title="Delete User(s)"
         message={
           selectedUsers.length > 0
-            ? `Are you sure you want to delete ${selectedUsers.length} selected user(s)? This will permanently delete all their data across the platform.`
-            : `Are you sure you want to delete ${selectedUser?.name}? This will permanently delete all their data across the platform.`
+            ? `Are you sure you want to delete ${selectedUsers.length} selected user(s)? This removes account access. Academic records are retained.`
+            : `Are you sure you want to delete ${selectedUser?.name}? This removes account access. Academic records are retained.`
         }
         onConfirm={handleConfirmDelete}
         onClose={handleCloseDialog}
@@ -560,3 +530,5 @@ function UserList({ onEdit }) {
 }
 
 export default React.memo(UserList);
+
+UserList.propTypes = { onEdit: PropTypes.func.isRequired };

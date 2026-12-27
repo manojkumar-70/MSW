@@ -21,6 +21,7 @@ import {
   TableCell,
   TableContainer,
   TableHead,
+  TablePagination,
   TableRow,
   Tooltip,
   Typography,
@@ -109,7 +110,7 @@ const downloadFailedRowsCsv = (session) => {
     headers.join(","),
     ...rows.map((r, idx) => {
       const rowNum = r.row ?? idx + 1;
-      const msg = String(r.error || r.message || "Failed").replace(/"/g, '""');
+      const msg = String(typeof r === "string" ? r : r.error || r.message || "Failed").replace(/"/g, '""');
       const data = JSON.stringify(r.data || r).replace(/"/g, '""');
       return `${rowNum},"${msg}","${data}"`;
     }),
@@ -127,6 +128,8 @@ export default function UploadHistory() {
   const theme = useTheme();
   const isLight = theme.palette.mode === "light";
 
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -146,7 +149,7 @@ export default function UploadHistory() {
     setError("");
 
     try {
-      const params = { limit: 100 };
+      const params = { page: page + 1, limit: 25 };
       if (sourceFilter !== "all") {
         params.source = sourceFilter;
       }
@@ -157,14 +160,15 @@ export default function UploadHistory() {
         params.tabType = tabFilter;
       }
 
-      const { sessions: nextSessions } = await listAdminUploadSessions(params);
+      const { sessions: nextSessions, pagination } = await listAdminUploadSessions(params);
+      setTotal(pagination?.total ?? nextSessions.length);
       setSessions(nextSessions);
     } catch (loadError) {
       setError(loadError?.message || "Failed to load upload history.");
     } finally {
       setLoading(false);
     }
-  }, [sourceFilter, statusFilter, tabFilter]);
+  }, [sourceFilter, statusFilter, tabFilter, page]);
 
   useEffect(() => {
     loadSessions();
@@ -275,7 +279,7 @@ export default function UploadHistory() {
                 Upload History
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Track bulk uploads and restore a bad upload session safely.
+                Review bulk uploads and download row errors. Counts reflect the current page.
               </Typography>
             </Box>
 
@@ -314,7 +318,7 @@ export default function UploadHistory() {
             <Select
               size="small"
               value={sourceFilter}
-              onChange={(event) => setSourceFilter(event.target.value)}
+              onChange={(event) => { setPage(0); setSourceFilter(event.target.value); }}
               sx={{ minWidth: 190 }}
             >
               <MenuItem value="all">All Sources</MenuItem>
@@ -326,7 +330,7 @@ export default function UploadHistory() {
             <Select
               size="small"
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => { setPage(0); setStatusFilter(event.target.value); }}
               sx={{ minWidth: 170 }}
             >
               <MenuItem value="all">All Statuses</MenuItem>
@@ -339,7 +343,7 @@ export default function UploadHistory() {
             <Select
               size="small"
               value={tabFilter}
-              onChange={(event) => setTabFilter(event.target.value)}
+              onChange={(event) => { setPage(0); setTabFilter(event.target.value); }}
               sx={{ minWidth: 210 }}
             >
               <MenuItem value="all">All Tabs</MenuItem>
@@ -364,6 +368,7 @@ export default function UploadHistory() {
           ) : sessions.length === 0 ? (
             <Alert severity="info">No uploads recorded yet.</Alert>
           ) : (
+            <>
             <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
               <Table size="small">
                 <TableHead>
@@ -416,7 +421,7 @@ export default function UploadHistory() {
                                   variant="outlined"
                                   startIcon={<DetailsIcon />}
                                   onClick={() => openDetails(session)}
-                                  disabled={Boolean(restoringId)}
+                                  disabled={!session.restoreAvailable || Boolean(restoringId)}
                                 >
                                   Details
                                 </Button>
@@ -430,14 +435,14 @@ export default function UploadHistory() {
                                   variant="outlined"
                                   startIcon={<PreviewIcon />}
                                   onClick={() => openPreview(session)}
-                                  disabled={Boolean(restoringId)}
+                                  disabled={!session.restoreAvailable || Boolean(restoringId)}
                                 >
                                   Preview
                                 </Button>
                               </span>
                             </Tooltip>
 
-                            {(session.failedCount > 0 || (session.failedRows && session.failedRows.length > 0)) && (
+                            {(session.errorCount > 0 || (session.failedRows && session.failedRows.length > 0)) && (
                               <Tooltip title="Download failed rows CSV">
                                 <Button
                                   size="small"
@@ -457,7 +462,7 @@ export default function UploadHistory() {
                                   color="warning"
                                   variant="contained"
                                   startIcon={<RestoreIcon />}
-                                  disabled={session.restored || restoringId === session._id}
+                                  disabled={!session.restoreAvailable || session.restored || restoringId === session._id}
                                   onClick={() => handleRestore(session)}
                                 >
                                   {restoringId === session._id ? "Restoring..." : "Restore"}
@@ -472,6 +477,9 @@ export default function UploadHistory() {
                 </TableBody>
               </Table>
             </TableContainer>
+            <TablePagination component="div" count={total} page={page} rowsPerPage={25}
+              rowsPerPageOptions={[25]} onPageChange={(_, next) => setPage(next)} />
+            </>
           )}
         </Paper>
       </Container>

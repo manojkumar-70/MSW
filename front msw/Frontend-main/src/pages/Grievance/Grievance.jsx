@@ -1,5 +1,7 @@
-import { useEffect, useState, useContext } from "react";
+import usePortalList from "../../hooks/usePortalList";
+import { useState, useContext } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -28,41 +30,30 @@ const CATEGORIES = ["Academic", "Infrastructure", "Hostel", "Library", "Scholars
 export default function Grievance() {
   const { user } = useContext(AuthContext);
   const { enqueueSnackbar } = useSnackbar();
-  const [complaints, setComplaints] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [openModal, setOpenModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({ title: "", category: "Academic", description: "" });
+  const [form, setForm] = useState({ title: "", category: "Academic", priority: "Normal", description: "" });
 
-  const fetchComplaints = async () => {
+  const { items: complaints, loading, error, refresh: fetchComplaints } =
+    usePortalList("/complaint", "complaints");
+
+  const resolve = async id => {
     try {
-      setLoading(true);
-      const res = await api.get("/complaint");
-      setComplaints(res.data?.data?.complaints || res.data?.complaints || []);
-    } catch {
-      setComplaints([]);
-    } finally {
-      setLoading(false);
+      await api.patch(`/complaint/${id}/resolve`);
+      fetchComplaints();
+    } catch (err) {
+      enqueueSnackbar(err.message, { variant: "error" });
     }
   };
-
-  useEffect(() => {
-    fetchComplaints();
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
       setSubmitting(true);
-      await api.post("/complaint", {
-        ...form,
-        student: user?._id,
-        studentName: user?.name,
-        email: user?.email,
-      });
+      await api.post("/complaint", form);
       enqueueSnackbar("Grievance submitted successfully", { variant: "success" });
       setOpenModal(false);
-      setForm({ title: "", category: "Academic", description: "" });
+      setForm({ title: "", category: "Academic", priority: "Normal", description: "" });
       fetchComplaints();
     } catch (err) {
       enqueueSnackbar(err?.response?.data?.message || "Failed to submit grievance", { variant: "error" });
@@ -88,7 +79,9 @@ export default function Grievance() {
           </Button>
         </Stack>
 
-        {loading ? (
+        {error ? (
+          <Alert severity="error" action={<Button onClick={fetchComplaints}>Retry</Button>}>{error}</Alert>
+        ) : loading ? (
           <Box display="flex" justifyContent="center" py={6}>
             <CircularProgress />
           </Box>
@@ -100,7 +93,7 @@ export default function Grievance() {
                 No grievances submitted
               </Typography>
               <Typography variant="body2" color="text.disabled">
-                Click "Submit Grievance" if you need assistance.
+                Click “Submit Grievance” if you need assistance.
               </Typography>
             </CardContent>
           </Card>
@@ -109,18 +102,22 @@ export default function Grievance() {
             {complaints.map((item) => (
               <Card key={item._id}>
                 <CardContent>
-                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+                  <Stack direction={{ xs: "column", sm: "row" }} sx={{ overflowWrap: "anywhere" }} justifyContent="space-between" alignItems="flex-start" spacing={2}>
                     <Box>
-                      <Stack direction="row" spacing={1} alignItems="center" mb={0.75}>
+                      <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} alignItems="center" mb={0.75}>
                         <Typography variant="h6" fontWeight={700}>
-                          {item.title || item.subject || "Grievance"}
+                          {item.complaintSubject || item.subject || "Grievance"}
                         </Typography>
                         {item.category && <Chip size="small" label={item.category} variant="outlined" />}
                       </Stack>
                       <Typography variant="body2" color="text.secondary">
-                        {item.description || item.complaint}
+                        {item.complaintDescription}
                       </Typography>
                     </Box>
+                    <Chip size="small" label={item.complaintSeverity || "Normal"} />
+                    {["admin", "faculty"].includes(user?.roleName) && item.status !== "Resolved" && (
+                      <Button onClick={() => resolve(item._id)}>Mark resolved</Button>
+                    )}
                     <Chip
                       size="small"
                       label={item.status || "Open"}
@@ -143,6 +140,9 @@ export default function Grievance() {
                   {CATEGORIES.map((c) => (
                     <MenuItem key={c} value={c}>{c}</MenuItem>
                   ))}
+                </TextField>
+                <TextField label="Priority" select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}>
+                  {["Normal", "High", "Urgent"].map(level => <MenuItem key={level} value={level}>{level}</MenuItem>)}
                 </TextField>
                 <TextField label="Description" required fullWidth multiline rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
               </Stack>

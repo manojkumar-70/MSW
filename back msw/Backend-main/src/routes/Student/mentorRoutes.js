@@ -1,3 +1,6 @@
+import { staff, admin, ownOrStaff } from "../../utils/access.js";
+import catchAsync from "../../utils/catchAsync.js";
+import StudentProfile from "../../models/Student/Profile.js";
 // Import necessary modules and models
 import { Router } from "express";
 import mongoose from "mongoose";
@@ -7,7 +10,7 @@ import Mentorship from "../../models/Mentorship.js";
 const router = Router();
 
 // Get all students with their profiles and mentor details
-router.get("/students", async (req, res) => {
+router.get("/students", staff, async (req, res) => {
   try {
     // First get all students
     const students = await User.find({ roleName: "student" });
@@ -80,12 +83,12 @@ router.get("/students", async (req, res) => {
     res.status(200).json({ data: enhancedStudents });
   } catch (error) {
     console.error("Error fetching students:", error);
-    res.status(500).json({ message: "Error fetching students", error: error.message });
+    res.status(500).json({ message: "Error fetching students" });
   }
 });
 
 // Debug route to check student profiles
-router.get("/debug-profiles", async (req, res) => {
+router.get("/debug-profiles", admin, async (req, res) => {
   try {
     const sampleStudent = await User.findOne({ roleName: "student" });
     const studentProfile = await mongoose
@@ -99,12 +102,12 @@ router.get("/debug-profiles", async (req, res) => {
     });
   } catch (error) {
     console.error("Debug route error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ message: "Server error" });
   }
 });
 
 // Create mentorship batch
-router.post("/batch", async (req, res) => {
+router.post("/batch", admin, async (req, res) => {
   try {
     const { mentorId, menteeIds, startDate } = req.body;
     if (!mongoose.Types.ObjectId.isValid(mentorId)) {
@@ -136,12 +139,12 @@ router.post("/batch", async (req, res) => {
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Server error", error: error.message });
+    res.status(500).json({ message: "Server error" });
   }
 });
 
 // Get mentor details using menteeId
-router.get("/mentor/:menteeId", async (req, res) => {
+router.get("/mentor/:menteeId", ownOrStaff, async (req, res) => {
   try {
     const { menteeId } = req.params;
     if (!mongoose.Types.ObjectId.isValid(menteeId)) {
@@ -160,39 +163,29 @@ router.get("/mentor/:menteeId", async (req, res) => {
     res.status(200).json({ mentor });
   } catch (error) {
     console.error("Error fetching mentor:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
-  }
-});
-
-// Get all mentees under a specific mentor
-router.get("/:mentorId/mentees", async (req, res) => {
-  try {
-    const { mentorId } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(mentorId)) {
-      return res.status(400).json({ message: "Invalid mentor ID format" });
-    }
-
-    const mentorships = await Mentorship.find({ mentorId });
-    if (!mentorships.length)
-      return res
-        .status(404)
-        .json({ message: "No mentees found for this mentor" });
-
-    const menteeIds = mentorships.map((m) => m.menteeId);
-    const mentees = await User.find({
-      _id: { $in: menteeIds },
-      roleName: "student",
-    });
-
-    res.status(200).json({ mentees });
-  } catch (error) {
-    console.error(error);
     res.status(500).json({ message: "Server error" });
   }
 });
 
+// Get all mentees under a specific mentor
+router.get(["/:mentorId/mentees", "/:mentorId/mentees-with-profiles"], staff, catchAsync(async (req, res) => {
+  const { mentorId } = req.params;
+  if (!mongoose.isObjectIdOrHexString(mentorId)) return res.status(400).json({ message: "Invalid mentor ID" });
+  if (req.user.roleName === "faculty" && String(req.user._id) !== mentorId) {
+    return res.status(403).json({ message: "Select your own mentees" });
+  }
+  const ids = await Mentorship.distinct("menteeId", { mentorId });
+  const users = await User.find({ _id: { $in: ids }, roleName: "student" })
+    .select("name email roleName avatar").sort({ name: 1 }).lean();
+  const profiles = await StudentProfile.find({ userId: { $in: ids } })
+    .select("userId fullName department sem usn section photo").lean();
+  const byUser = new Map(profiles.map(profile => [String(profile.userId), profile]));
+  const mentees = users.map(user => ({ ...user, profile: byUser.get(String(user._id)) || null }));
+  res.json({ mentees, pagination: { totalPages: 1, total: users.length } });
+}));
+
 // Get all mentorship records
-router.get("/", async (req, res) => {
+router.get("/", staff, async (req, res) => {
   try {
     const mentorships = await Mentorship.find();
     res.status(200).json({ mentorships });
@@ -203,7 +196,7 @@ router.get("/", async (req, res) => {
 });
 
 // Debug endpoint to check mentorship structure
-router.get("/debug-mentorships", async (req, res) => {
+router.get("/debug-mentorships", admin, async (req, res) => {
   try {
     // Get a few mentorships
     const mentorships = await Mentorship.find().limit(5);
@@ -236,12 +229,12 @@ router.get("/debug-mentorships", async (req, res) => {
     });
   } catch (error) {
     console.error("Debug mentorships error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ message: "Server error" });
   }
 });
 
 // Special endpoint for MentorAllocation page
-router.get("/allocation-students", async (req, res) => {
+router.get("/allocation-students", admin, async (req, res) => {
   try {
     // First get all students
     const students = await User.find({ roleName: "student" }).lean();
@@ -332,12 +325,12 @@ router.get("/allocation-students", async (req, res) => {
     return res.status(200).json({ data: enhancedStudents });
   } catch (error) {
     console.error("Error in allocation-students:", error);
-    return res.status(500).json({ message: "Server error", error: error.message });
+    return res.status(500).json({ message: "Server error" });
   }
 });
 
 // Unassign mentor from students
-router.delete("/unassign", async (req, res) => {
+router.delete("/unassign", admin, async (req, res) => {
   try {
     const { menteeIds } = req.body;
     
@@ -365,12 +358,12 @@ router.delete("/unassign", async (req, res) => {
     });
   } catch (error) {
     console.error("Error unassigning mentors:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
+    res.status(500).json({ message: "Server error" });
   }
 });
 
 // Get all mentors who have assigned mentees with their details
-router.get("/mentors-with-mentees", async (req, res) => {
+router.get("/mentors-with-mentees", staff, async (req, res) => {
   try {
     const { department } = req.query; // Optional department filter
     console.log("=== Fetching mentors-with-mentees ===");
@@ -431,7 +424,7 @@ router.get("/mentors-with-mentees", async (req, res) => {
     res.status(200).json({ mentors: mentorsWithCounts });
   } catch (error) {
     console.error("Error fetching mentors with mentees:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
+    res.status(500).json({ message: "Server error" });
   }
 });
 

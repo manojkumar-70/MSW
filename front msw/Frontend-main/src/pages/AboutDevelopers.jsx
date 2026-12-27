@@ -1,3 +1,4 @@
+import PropTypes from "prop-types";
 import React from "react";
 import {
   Avatar,
@@ -10,7 +11,6 @@ import {
   Grid,
   IconButton,
   Paper,
-  Link as MuiLink,
   Stack,
   Tooltip,
   Typography,
@@ -295,7 +295,7 @@ const AboutDevelopers = () => {
                 Explore the team behind MSW. Each card shows a short overview, and Read More opens the dedicated profile page.
               </Typography>
               <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 0.8 }}>
-                <Chip label="MSW Engineering" size="small" variant="outlined" />
+                <Chip label="Social Work" size="small" variant="outlined" />
                 <Chip label="AI + Full Stack" size="small" variant="outlined" />
                 <Chip label="Open Source Contributors" size="small" variant="outlined" />
               </Stack>
@@ -312,3 +312,6 @@ const AboutDevelopers = () => {
 };
 
 export default AboutDevelopers;
+
+DeveloperPreviewCard.propTypes = { developer: PropTypes.object.isRequired, featured: PropTypes.bool };
+TeamSection.propTypes = { title: PropTypes.string, ids: PropTypes.array.isRequired, featuredFirst: PropTypes.bool };

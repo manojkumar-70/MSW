@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from "react";
-import { useSnackbar } from "notistack";
 import Papa from 'papaparse';
 import { 
   Container, 
@@ -51,9 +50,9 @@ const ROLES = [
       "John Smith",
       "john@example.com",
       "9876543210",
-      "CSE",
+      "MSW",
       "3",
-      "1MS21CS001",
+      "MSW24001",
       "password123"
     ]
   },
@@ -98,7 +97,6 @@ const ROLES = [
 ];
 
 const AddStudents = () => {
-  const { enqueueSnackbar } = useSnackbar();
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
   const [selectedRole, setSelectedRole] = useState("student");

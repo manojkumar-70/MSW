@@ -3,11 +3,12 @@ import catchAsync from "../utils/catchAsync.js";
 import AppError from "../utils/appError.js";
 
 export const getNotifications = catchAsync(async (req, res, next) => {
-  const filter = { userId: req.params.userId };
-  if (req.query.unread) {
+  if (String(req.user._id) !== req.params.userId) return next(new AppError("Access denied", 403));
+  const filter = { userId: req.user._id };
+  if (req.query.unread === "true") {
     filter.isUnread = true;
   }
-  const notifications = await Notification.find(filter);
+  const notifications = await Notification.find(filter).sort({ createdAt: -1 });
   res.status(200).json({ notifications });
 });
 
@@ -21,7 +22,12 @@ export const createNotification = catchAsync(async (req, res, next) => {
     isUnread: true,
   });
   if (!notification) {
-    return next(AppError("Failed to create notification", 500));
+    return next(new AppError("Failed to create notification", 500));
   }
   res.status(201).json({ notification });
+});
+
+export const markAllRead = catchAsync(async (req, res) => {
+  await Notification.updateMany({ userId: req.user._id, isUnread: true }, { isUnread: false });
+  res.status(204).end();
 });

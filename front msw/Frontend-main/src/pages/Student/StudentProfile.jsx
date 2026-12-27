@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { AuthContext } from "../../context/AuthContext";
 // @mui
 import { Container, Tab, Box, Tabs, Paper, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
@@ -30,7 +32,7 @@ export default function StudentProfile() {
   
   // Check if we're in admin edit mode
   const searchParams = new URLSearchParams(location.search);
-  const isAdminEdit = searchParams.get('adminEdit') === 'true';
+  const isAdminEdit = useContext(AuthContext).user?.roleName === 'admin' && searchParams.get('adminEdit') === 'true';
   const menteeId = searchParams.get('menteeId');
 
   // Define all available tabs

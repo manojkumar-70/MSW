@@ -1,7 +1,6 @@
 import { useState, useEffect, useContext, useCallback } from "react";
 import {
   Alert,
-  Box,
   Button,
   Chip,
   Container,
@@ -26,7 +25,7 @@ import AssistantIcon from "@mui/icons-material/Assistant";
 import { AuthContext } from "../../context/AuthContext";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../../utils/axios";
-import { summarizeExternalSubjects } from "../../utils/scoreCalculator";
+import { semesterSubjects, summarizeExternalSubjects } from "../../utils/scoreCalculator";
 import logger from "../../utils/logger.js";
 
 const External = () => {
@@ -92,28 +91,7 @@ const External = () => {
     setSelectedSemester(parseInt(event.target.value, 10));
   };
 
-  const getSubjectsForSemester = () => {
-    if (!selectedSemester) return [];
-    const semesterData = externalData.find((s) => s.semester === selectedSemester);
-    if (!semesterData) return [];
-
-    const subjectsMap = new Map();
-    semesterData.subjects.forEach((subject) => {
-      subjectsMap.set(subject.subjectCode, subject);
-    });
-    return Array.from(subjectsMap.values());
-  };
-
-  // Get the CGPA for the current semester
-  const getSemesterCGPA = () => {
-    if (!selectedSemester) return null;
-    const semesterData = externalData.find((s) => s.semester === selectedSemester);
-    if (!semesterData || !semesterData.subjects || semesterData.subjects.length === 0) return null;
-    
-    // Get CGPA from the first subject that has it (assuming all subjects in a semester have the same CGPA)
-    const subjectWithCGPA = semesterData.subjects.find(subject => subject.cgpa);
-    return subjectWithCGPA ? subjectWithCGPA.cgpa : null;
-  };
+  const subjects = semesterSubjects(externalData, selectedSemester);
 
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3 } }}>
@@ -153,7 +131,7 @@ const External = () => {
       )}
 
       {!loading && (() => {
-        const extSummary = summarizeExternalSubjects(getSubjectsForSemester());
+        const extSummary = summarizeExternalSubjects(subjects);
         return (
           <>
             {extSummary && (
@@ -239,9 +217,9 @@ const External = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {getSubjectsForSemester().length > 0 ? (
-              getSubjectsForSemester().map((subject) => (
-                <TableRow key={subject.subjectCode}>
+            {subjects.length > 0 ? (
+              subjects.map((subject, index) => (
+                <TableRow key={subject.subjectCode || subject.subjectName || index}>
                   <TableCell sx={{ border: "1px solid gray" }}>
                     {subject.subjectCode}
                   </TableCell>
@@ -282,7 +260,7 @@ const External = () => {
             )}
             
             {/* CGPA Row - only show if there's data and a CGPA value */}
-            {getSubjectsForSemester().length > 0 && (
+            {subjects.length > 0 && (
               <TableRow>
                 <TableCell 
                   colSpan={8}

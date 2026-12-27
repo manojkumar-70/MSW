@@ -68,11 +68,11 @@ const AddMoocDetails = () => {
 
     const exampleRow = [
       1,
-      "1CR23IS001",
+      "MSW24001",
       "AAMITH PRAMOD",
-      "Foundation of Python",
-      "Infosys Springboard",
-      "https://certificate-link.com"
+      "Introduction to Social Work",
+      "SWAYAM",
+      "https://example.org/certificate"
     ];
 
     const csvContent = Papa.unparse([headers, exampleRow], { quotes: true });
@@ -188,11 +188,11 @@ const AddMoocDetails = () => {
           </Typography>
 
           {/* <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
-            Courses for Infosys Springboard:
+            Courses for SWAYAM:
           </Typography>
 
           <Typography variant="body2">
-            1. Foundation of Python
+            1. Introduction to Social Work
           </Typography>
           <Typography variant="body2">
             2. Front End Web Development Certification
@@ -203,7 +203,7 @@ const AddMoocDetails = () => {
             color="error"
             sx={{ mt: 1, fontStyle: "italic" }}
           >
-            ** There is no fixed date of commencement for Infosys Springboard courses **
+            ** There is no fixed date of commencement for SWAYAM courses **
           </Typography>
 
           <Divider sx={{ my: 2 }} />
@@ -220,7 +220,7 @@ const AddMoocDetails = () => {
 
           <Typography variant="body2">• USN must exist in system</Typography>
           <Typography variant="body2">• Course Name is mandatory</Typography>
-          <Typography variant="body2">• Platform should be Infosys Springboard / Coursera / NPTEL etc.</Typography>
+          <Typography variant="body2">• Platform should be SWAYAM / Coursera / NPTEL etc.</Typography>
           <Typography variant="body2">• Certificate Link must be valid URL</Typography>
         </Box>
 

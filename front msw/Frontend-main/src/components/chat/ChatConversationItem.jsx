@@ -1,7 +1,7 @@
 import PropTypes from "prop-types";
-import { useNavigate } from "react-router-dom";
+import { useContext } from "react";
+import { AuthContext } from "../../context/AuthContext";
 import {
-  Box,
   Avatar,
   ListItemText,
   ListItemAvatar,
@@ -27,9 +27,9 @@ export default function ChatConversationItem({
   const theme = useTheme();
   const navButtonBackgroundColor =
     theme.palette.mode === "dark" ? "#37404a" : "#e9eaeb";
-  const currentUserId = "6440827f7b7d9337a2202d16";
+  const currentUserId = useContext(AuthContext).user?._id;
 
-  const otherParticipant = conversation.participants.find(
+  const otherParticipant = conversation.participants?.find(
     (participant) => participant._id !== currentUserId
   );
   const avatarSrc = getAvatarSrc(otherParticipant);

@@ -1,4 +1,8 @@
-import express, { json } from "express";
+import drafts from "./routes/drafts.js";
+import uploadHistory from "./routes/uploadHistory.js";
+import { protect } from "./controllers/authController.js";
+import { admin } from "./utils/access.js";
+import express from "express";
 import morgan from "morgan";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
@@ -99,7 +103,7 @@ app.use(
     contentSecurityPolicy: false,
   })
 );
-app.use(morgan("dev"));
+app.use(morgan(":method :status :response-time ms"));
 
 const limiter = rateLimit({
   max: 3000, // Example: 5000 requests per hour per IP
@@ -113,7 +117,6 @@ app.use("/api", limiter);
 //Body parser, reading data from body into req.body
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
-app.use(json({ limit: '50mb' }));
 
 // Data sanitization against NoSQL query injection
 app.use(mongoSanitize());
@@ -123,8 +126,10 @@ app.use(mongoSanitize());
 // app.use(xss());
 
 // Mount routes
-app.use("/api/ask", campubuddyroute);
 app.use("/api/users", userRouter); // Mount user routes first
+app.use("/api", protect);
+app.use("/api/forms/drafts", drafts);
+app.use("/api/ask", campubuddyroute);
 app.use("/api/messages", messageRouter);
 app.use("/api/meetings", meetingRouter);
 app.use("/api/mentors", mentorRouter);
@@ -165,7 +170,7 @@ app.use("/api/internship", internshipRoutes);
 
 // Register routes
 app.use("/api/v1/upload", uploadRouter);
-app.use("/api/test", testUploadRouter);
+app.use("/api/test", admin, testUploadRouter);
 
 app.use("/api/feedback",feedbackRoutes);
 app.use("/api/complaint", ComplaintRoutes);
@@ -188,15 +193,7 @@ app.get('/test-upload', (req, res) => {
 
 swaggerDocs(app);
 
-app.get("/api/admin/upload-history", (req, res) => {
-  res.status(200).json({
-    status: "success",
-    data: {
-      sessions: [],
-      summary: { total: 0, success: 0, partial: 0, failed: 0, restored: 0 },
-    },
-  });
-});
+app.use("/api/admin/upload-history", uploadHistory);
 
 app.get("/", (req, res) => {
   res.status(200).json({ status: "ok", message: "MSW Backend API is running" });

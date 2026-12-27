@@ -4,17 +4,13 @@ import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import SupportAgentOutlinedIcon from "@mui/icons-material/SupportAgentOutlined";
 import PaymentOutlinedIcon from "@mui/icons-material/PaymentOutlined";
 import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
-import ChatOutlinedIcon from "@mui/icons-material/ChatOutlined";
 import PersonOutlinedIcon from "@mui/icons-material/PersonOutlined";
 import PeopleIcon from "@mui/icons-material/PeopleOutlined";
 import HdrStrongIcon from '@mui/icons-material/HdrStrong';
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
-import QuestionAnswerOutlinedIcon from "@mui/icons-material/QuestionAnswerOutlined";
 import PeopleOutlinedIcon from "@mui/icons-material/PeopleOutlined";
 import PersonAddOutlinedIcon from "@mui/icons-material/PersonAddOutlined";
 import SummarizeOutlinedIcon from '@mui/icons-material/SummarizeOutlined';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
-import DashboardOutlinedIcon from '@mui/icons-material/DashboardOutlined';
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import DatasetOutlinedIcon from '@mui/icons-material/DatasetOutlined';
 import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
@@ -22,24 +18,6 @@ import CampaignOutlinedIcon from "@mui/icons-material/CampaignOutlined";
 // Campus buddy icon needs special treatment as it represents a feature
 // NavItemButton already handles the correct color for all icons based on theme mode
 // This setup keeps the config simpler
-const HodNavConfig = [
-  {
-    text: "Home",
-    icon: <HomeOutlinedIcon />,
-    link: "/hod/dashboard",
-  },
-  { text: "View Users", 
-    icon: <PeopleOutlinedIcon />, 
-    link: "/hod/users" },
-  { text: "Reports", icon: <SummarizeOutlinedIcon />, link: "/report" },
-  { text: "Notices", icon: <CampaignOutlinedIcon />, link: "/notices" },
-  { text: "Scholarships", icon: <SchoolOutlinedIcon />, link: "/scholarships" },
-  { text: "Library", icon: <MenuBookOutlinedIcon />, link: "/library" },
-  { text: "Grievance", icon: <SupportAgentOutlinedIcon />, link: "/grievance" },
-  { text: "Fees", icon: <PaymentOutlinedIcon />, link: "/fees" },
-  { text: "Settings", icon: <SettingsOutlinedIcon />, link: "/settings" },
-];
-
 const adminNavConfig = [
   {
     text: "Home",

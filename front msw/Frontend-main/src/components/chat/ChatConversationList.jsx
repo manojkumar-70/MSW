@@ -1,15 +1,14 @@
 import PropTypes from "prop-types";
-import { useNavigate } from "react-router-dom";
 
 import { useState, useContext, useEffect } from "react";
 
 import ChatContext from "../../context/ChatContext";
 // @mui
-import { List } from "@mui/material";
+import { List, Typography } from "@mui/material";
 
 import ChatConversationItem from "./ChatConversationItem";
 
-import logger from "../../utils/logger.js";
+
 // ----------------------------------------------------------------------
 
 ChatConversationList.propTypes = {
@@ -20,53 +19,34 @@ ChatConversationList.propTypes = {
 };
 
 export default function ChatConversationList({
-  conversations,
+  conversations = [],
   isOpenSidebar,
   activeConversationId,
   sx,
   ...other
 }) {
-  const navigate = useNavigate();
+
   const [selectedConversationId, setSelectedConversationId] = useState(null);
 
   const { joinChat } = useContext(ChatContext);
 
   useEffect(() => {
-    if (conversations.length > 0) {
-      const firstConversation = conversations[0];
-      setSelectedConversationId(firstConversation._id);
-      joinChat(firstConversation);
-    }
-  }, [conversations]);
+    if (!conversations.length || conversations.some(c => c._id === selectedConversationId)) return;
+    const selected = conversations.find(c => c._id === activeConversationId) || conversations[0];
+    setSelectedConversationId(selected._id);
+    joinChat(selected);
+  }, [conversations, activeConversationId, selectedConversationId, joinChat]);
 
-  const handleSelectConversation = (conversation) => {
-    let conversationKey = "";
-    if (conversation.type === "group") {
-      conversationKey = conversation._id;
-    } else {
-      const otherParticipant = conversation.participants.find(
-        (participant) => participant._id !== "6440827f7b7d9337a2202d16"
-      );
-      if (otherParticipant) {
-        conversationKey = otherParticipant._id;
-      }
-    }
+  const handleSelectConversation = conversation => {
     setSelectedConversationId(conversation._id);
-    // if (currentChat?.conversationId === conversation.conversationId) {
-    //   leaveChat(currentChat);
-    //   joinChat(null);
-    // } else {
     joinChat(conversation);
-    // }
-    // navigate(PATH_DASHBOARD.chat.view(conversationKey));
-    logger.info("Conversation was clicked");
   };
 
-  const loading = !conversations.length;
+  if (!conversations.length) return <Typography sx={{ p: 2 }}>No conversations yet.</Typography>;
 
   return (
     <List disablePadding sx={sx} {...other}>
-      {(loading ? [...Array(12)] : conversations).map((conversation, index) => (
+      {conversations.map((conversation) => (
         <ChatConversationItem
           key={conversation._id}
           isOpenSidebar={isOpenSidebar}

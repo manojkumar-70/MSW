@@ -16,7 +16,6 @@ import {
 import {
   FileDownload as FileDownloadIcon,
   CloudUpload as CloudUploadIcon,
-  HelpOutline as HelpOutlineIcon
 } from "@mui/icons-material";
 import { alpha, useTheme } from "@mui/material/styles";
 import Papa from "papaparse";
@@ -73,9 +72,9 @@ const AddMiniProjectDetails = () => {
 
     const exampleRow = [
       1,
-      "1CR23IS001",
+      "MSW24001",
       "AAMITH PRAMOD",
-      "AI Based Smart Traffic Optimization System"
+      "Community needs assessment"
     ];
 
     const csvContent = Papa.unparse([headers, exampleRow], { quotes: true });

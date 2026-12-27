@@ -1,5 +1,7 @@
-import { useEffect, useState, useContext } from "react";
+import usePortalList from "../../hooks/usePortalList";
+import { useState, useContext } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -31,23 +33,13 @@ import { AuthContext } from "../../context/AuthContext";
 
 const CATEGORIES = ["Academic", "Exam", "Library Fine"];
 
-function escapeHtml(text) {
-  return String(text ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 export default function Fees() {
   const { user } = useContext(AuthContext);
   const { enqueueSnackbar } = useSnackbar();
   const canManage = ["admin", "faculty", "hod", "director"].includes(user?.roleName);
 
-  const [fees, setFees] = useState([]);
   const [tab, setTab] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [openAdd, setOpenAdd] = useState(false);
   const [payTarget, setPayTarget] = useState(null);
   const [receiptTarget, setReceiptTarget] = useState(null);
@@ -61,21 +53,8 @@ export default function Fees() {
     dueDate: "",
   });
 
-  const fetchFees = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/fees");
-      setFees(res.data?.data?.fees || []);
-    } catch {
-      setFees([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchFees();
-  }, []);
+  const { items: fees, loading, error, refresh: fetchFees } =
+    usePortalList("/fees", "fees");
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -97,8 +76,9 @@ export default function Fees() {
     if (!payTarget) return;
     try {
       setSubmitting(true);
-      await api.patch(`/fees/${payTarget._id}/pay`);
-      enqueueSnackbar("Payment successful!", { variant: "success" });
+      const response = await api.patch(`/fees/${payTarget._id}/pay`);
+      setReceiptTarget(response.data.data.fee);
+      enqueueSnackbar("Payment recorded", { variant: "success" });
       setPayTarget(null);
       fetchFees();
     } catch (err) {
@@ -158,7 +138,9 @@ export default function Fees() {
           <Tab label={`Library / Lab Penalty (${fees.filter((f) => f.category === "Library Fine").length})`} />
         </Tabs>
 
-        {loading ? (
+        {error ? (
+          <Alert severity="error" action={<Button onClick={fetchFees}>Retry</Button>}>{error}</Alert>
+        ) : loading ? (
           <Box display="flex" justifyContent="center" py={6}>
             <CircularProgress />
           </Box>
@@ -234,27 +216,27 @@ export default function Fees() {
           <DialogTitle>Confirm Payment</DialogTitle>
           <DialogContent>
             <Typography variant="body2">
-              Pay <strong>₹{payTarget?.amount}</strong> for <strong>{payTarget?.title}</strong> ({payTarget?.category})?
+              Record payment of <strong>₹{payTarget?.amount}</strong> for <strong>{payTarget?.title}</strong> ({payTarget?.category})? This portal does not transfer funds.
             </Typography>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setPayTarget(null)}>Cancel</Button>
             <Button variant="contained" onClick={handlePay} disabled={submitting}>
-              {submitting ? "Processing..." : "Confirm & Pay"}
+              {submitting ? "Processing..." : "Record payment"}
             </Button>
           </DialogActions>
         </Dialog>
 
         <Dialog open={Boolean(receiptTarget)} onClose={() => setReceiptTarget(null)} fullWidth maxWidth="sm">
-          <DialogTitle>Official Fee Receipt</DialogTitle>
+          <DialogTitle>Fee receipt</DialogTitle>
           <DialogContent>
             {receiptTarget && (
-              <Stack spacing={1.2} sx={{ p: 2, border: "1px dashed", borderColor: "divider", borderRadius: 2 }}>
+              <Stack id="fee-receipt" spacing={1.2} sx={{ overflowWrap: "anywhere", p: 2, border: "1px dashed", borderColor: "divider", borderRadius: 2 }}>
                 <Typography variant="subtitle1" fontWeight={700}>
                   SEVA Master of Social Work College, Raichur
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  Affiliated to Raichur University • Official Payment Receipt
+                  Affiliated to Raichur University, Raichur
                 </Typography>
                 <Divider />
                 <Typography variant="body2"><strong>Receipt / Transaction ID:</strong> {receiptTarget.transactionId || receiptTarget._id}</Typography>
@@ -274,20 +256,17 @@ export default function Fees() {
               startIcon={<PrintIcon />}
               onClick={() => {
                 if (!receiptTarget) return;
-                const w = window.open("", "_blank", "width=720,height=600");
-                if (!w) {
-                  window.print();
+                const receipt = document.getElementById("fee-receipt");
+                const popup = window.open("", "_blank", "width=720,height=600");
+                if (!popup) {
+                  enqueueSnackbar("Allow pop-ups to print your receipt.", { variant: "warning" });
                   return;
                 }
-                const paidOn = receiptTarget.paidAt
-                  ? new Date(receiptTarget.paidAt).toLocaleString()
-                  : new Date(receiptTarget.updatedAt || receiptTarget.createdAt).toLocaleString();
-                w.document.write(
-                  `<!doctype html><html><head><title>Fee Receipt</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h2{margin:0 0 4px}p{margin:8px 0}.box{border:1px solid #ccc;padding:24px;border-radius:8px;max-width:560px}</style></head><body><div class="box"><h2>SEVA Master of Social Work College, Raichur</h2><p style="color:#555;font-size:13px">Affiliated to Raichur University • Official Payment Receipt</p><hr/><p><strong>Receipt ID:</strong> ${escapeHtml(receiptTarget.transactionId || receiptTarget._id)}</p><p><strong>Fee Title:</strong> ${escapeHtml(receiptTarget.title)}</p><p><strong>Category:</strong> ${escapeHtml(receiptTarget.category)}</p><p><strong>Student:</strong> ${escapeHtml(receiptTarget.studentName ? `${receiptTarget.studentName} (${receiptTarget.studentEmail})` : receiptTarget.studentEmail)}</p><p><strong>Amount Paid:</strong> Rs. ${escapeHtml(receiptTarget.amount)}</p><p><strong>Payment Date:</strong> ${escapeHtml(paidOn)}</p><p><strong>Status:</strong> PAID</p></div></body></html>`
-                );
-                w.document.close();
-                w.focus();
-                w.print();
+                popup.document.title = "SEVA fee receipt";
+                popup.document.body.style.cssText = "padding:32px;font:16px/1.6 sans-serif;overflow-wrap:anywhere";
+                popup.document.body.append(receipt.cloneNode(true));
+                popup.focus();
+                popup.print();
               }}
             >
               Print / Save PDF

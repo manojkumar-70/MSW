@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
+  Alert,
+  TablePagination,
   Box,
   Button,
   Card,
@@ -22,103 +24,98 @@ import {
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
 import SearchIcon from "@mui/icons-material/Search";
-import ExcelJS from "exceljs";
+import usePortalList from "../../hooks/usePortalList";
 import Page from "../../components/Page";
-import api from "../../utils/axios";
+import { useSnackbar } from "notistack";
 
 export default function Report() {
   const [tab, setTab] = useState(0);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [notices, setNotices] = useState([]);
-  const [scholarships, setScholarships] = useState([]);
-  const [books, setBooks] = useState([]);
-
-  useEffect(() => {
-    const fetchAll = async () => {
-      try {
-        setLoading(true);
-        const [nRes, sRes, bRes] = await Promise.all([
-          api.get("/notices").catch(() => ({ data: { data: { notices: [] } } })),
-          api.get("/scholarships").catch(() => ({ data: { data: { scholarships: [] } } })),
-          api.get("/library/books").catch(() => ({ data: { data: { books: [] } } })),
-        ]);
-        setNotices(nRes.data?.data?.notices || []);
-        setScholarships(sRes.data?.data?.scholarships || []);
-        setBooks(bRes.data?.data?.books || []);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchAll();
-  }, []);
+  const [page, setPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const { enqueueSnackbar } = useSnackbar();
+  const noticesList = usePortalList("/notices", "notices");
+  const scholarshipsList = usePortalList("/scholarships", "scholarships");
+  const booksList = usePortalList("/library/books", "books");
+  const { loading, error, refresh } = [noticesList, scholarshipsList, booksList][tab];
+  const notices = noticesList.items;
+  const scholarships = scholarshipsList.items;
+  const books = booksList.items;
 
   const exportToExcel = async () => {
-    const workbook = new ExcelJS.Workbook();
-    if (tab === 0) {
-      const sheet = workbook.addWorksheet("Notices Report");
-      sheet.columns = [
-        { header: "Title", key: "title", width: 35 },
-        { header: "Category", key: "category", width: 15 },
-        { header: "Pinned", key: "isPinned", width: 10 },
-        { header: "Date", key: "createdAt", width: 18 },
-      ];
-      notices.forEach((n) =>
-        sheet.addRow({
-          title: n.title,
-          category: n.category,
-          isPinned: n.isPinned ? "Yes" : "No",
-          createdAt: new Date(n.createdAt).toLocaleDateString(),
-        })
-      );
-    } else if (tab === 1) {
-      const sheet = workbook.addWorksheet("Scholarships Report");
-      sheet.columns = [
-        { header: "Name", key: "name", width: 35 },
-        { header: "Provider", key: "provider", width: 28 },
-        { header: "Amount", key: "amount", width: 18 },
-        { header: "Status", key: "status", width: 12 },
-        { header: "Deadline", key: "deadline", width: 18 },
-      ];
-      scholarships.forEach((s) =>
-        sheet.addRow({
-          name: s.name,
-          provider: s.provider,
-          amount: s.amount,
-          status: s.status,
-          deadline: new Date(s.deadline).toLocaleDateString(),
-        })
-      );
-    } else {
-      const sheet = workbook.addWorksheet("Library Report");
-      sheet.columns = [
-        { header: "Title", key: "title", width: 35 },
-        { header: "Author", key: "author", width: 25 },
-        { header: "Category", key: "category", width: 18 },
-        { header: "Available", key: "availableCopies", width: 12 },
-        { header: "Total", key: "totalCopies", width: 10 },
-      ];
-      books.forEach((b) =>
-        sheet.addRow({
-          title: b.title,
-          author: b.author,
-          category: b.category,
-          availableCopies: b.availableCopies,
-          totalCopies: b.totalCopies,
-        })
-      );
-    }
+    setExporting(true);
+    try {
+      const { default: ExcelJS } = await import("exceljs");
+      const workbook = new ExcelJS.Workbook();
+      if (tab === 0) {
+        const sheet = workbook.addWorksheet("Notices Report");
+        sheet.columns = [
+          { header: "Title", key: "title", width: 35 },
+          { header: "Category", key: "category", width: 15 },
+          { header: "Pinned", key: "isPinned", width: 10 },
+          { header: "Date", key: "createdAt", width: 18 },
+        ];
+        filteredNotices.forEach((n) =>
+          sheet.addRow({
+            title: n.title,
+            category: n.category,
+            isPinned: n.isPinned ? "Yes" : "No",
+            createdAt: new Date(n.createdAt).toLocaleDateString(),
+          })
+        );
+      } else if (tab === 1) {
+        const sheet = workbook.addWorksheet("Scholarships Report");
+        sheet.columns = [
+          { header: "Name", key: "name", width: 35 },
+          { header: "Provider", key: "provider", width: 28 },
+          { header: "Amount", key: "amount", width: 18 },
+          { header: "Status", key: "status", width: 12 },
+          { header: "Deadline", key: "deadline", width: 18 },
+        ];
+        filteredScholarships.forEach((s) =>
+          sheet.addRow({
+            name: s.name,
+            provider: s.provider,
+            amount: s.amount,
+            status: s.status,
+            deadline: new Date(s.deadline).toLocaleDateString(),
+          })
+        );
+      } else {
+        const sheet = workbook.addWorksheet("Library Report");
+        sheet.columns = [
+          { header: "Title", key: "title", width: 35 },
+          { header: "Author", key: "author", width: 25 },
+          { header: "Category", key: "category", width: 18 },
+          { header: "Available", key: "availableCopies", width: 12 },
+          { header: "Total", key: "totalCopies", width: 10 },
+        ];
+        filteredBooks.forEach((b) =>
+          sheet.addRow({
+            title: b.title,
+            author: b.author,
+            category: b.category,
+            availableCopies: b.availableCopies,
+            totalCopies: b.totalCopies,
+          })
+        );
+      }
 
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `msw-report-${["notices", "scholarships", "library"][tab]}.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `msw-report-${["notices", "scholarships", "library"][tab]}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      enqueueSnackbar("Could not create the spreadsheet. Please retry.", { variant: "error" });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const q = search.trim().toLowerCase();
@@ -132,6 +129,9 @@ export default function Report() {
     ? books.filter((b) => b.title?.toLowerCase().includes(q) || b.author?.toLowerCase().includes(q) || b.category?.toLowerCase().includes(q))
     : books;
 
+  const rows = [filteredNotices, filteredScholarships, filteredBooks][tab];
+  const visible = rows.slice(page * 20, page * 20 + 20);
+
   return (
     <Page title="Reports">
       <Container maxWidth="lg" sx={{ py: 3 }}>
@@ -144,13 +144,13 @@ export default function Report() {
               View and export institutional data from MSW
             </Typography>
           </Box>
-          <Button variant="contained" startIcon={<DownloadIcon />} onClick={exportToExcel}>
+          <Button variant="contained" startIcon={<DownloadIcon />} onClick={exportToExcel} disabled={loading || exporting || !!error || !rows.length}>
             Export to Excel
           </Button>
         </Stack>
 
         <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={2} mb={2}>
-          <Tabs value={tab} onChange={(_, v) => setTab(v)}>
+          <Tabs variant="scrollable" value={tab} onChange={(_, v) => { setTab(v); setPage(0); }}>
             <Tab label={`Notices (${filteredNotices.length})`} />
             <Tab label={`Scholarships (${filteredScholarships.length})`} />
             <Tab label={`Library (${filteredBooks.length})`} />
@@ -159,7 +159,7 @@ export default function Report() {
             size="small"
             placeholder="Search current report..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             sx={{ minWidth: { sm: 260 } }}
             InputProps={{
               startAdornment: (
@@ -173,10 +173,14 @@ export default function Report() {
 
         <Card>
           <CardContent>
-            {loading ? (
+            {error ? (
+              <Alert severity="error" action={<Button onClick={refresh}>Retry</Button>}>{error}</Alert>
+            ) : loading ? (
               <Box display="flex" justifyContent="center" py={6}>
                 <CircularProgress />
               </Box>
+            ) : !rows.length ? (
+              <Alert severity="info">No records match this report.</Alert>
             ) : (
               <TableContainer>
                 <Table size="small">
@@ -191,7 +195,7 @@ export default function Report() {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {filteredNotices.map((n) => (
+                        {visible.map((n) => (
                           <TableRow key={n._id}>
                             <TableCell>{n.title}</TableCell>
                             <TableCell><Chip size="small" label={n.category} /></TableCell>
@@ -214,7 +218,7 @@ export default function Report() {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {filteredScholarships.map((s) => (
+                        {visible.map((s) => (
                           <TableRow key={s._id}>
                             <TableCell>{s.name}</TableCell>
                             <TableCell>{s.provider}</TableCell>
@@ -237,7 +241,7 @@ export default function Report() {
                         </TableRow>
                       </TableHead>
                       <TableBody>
-                        {filteredBooks.map((b) => (
+                        {visible.map((b) => (
                           <TableRow key={b._id}>
                             <TableCell>{b.title}</TableCell>
                             <TableCell>{b.author}</TableCell>
@@ -250,6 +254,10 @@ export default function Report() {
                   )}
                 </Table>
               </TableContainer>
+            )}
+            {!loading && !error && rows.length > 20 && (
+              <TablePagination component="div" rowsPerPage={20} rowsPerPageOptions={[]}
+                count={rows.length} page={page} onPageChange={(_, next) => setPage(next)} />
             )}
           </CardContent>
         </Card>

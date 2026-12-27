@@ -1,3 +1,4 @@
+import { noticeAudience, applicationStatus } from "../utils/catalog.js";
 /* eslint-disable node/file-extension-in-import */
 import mongoose from "mongoose";
 import logger from "../utils/logger.js";
@@ -460,7 +461,7 @@ class CampusBuddy {
       if (!this.isDbConnected()) {
         return "You can view the latest Notices & Circulars in the 'Notices' section from the sidebar.";
       }
-      const notices = await Notice.find().sort({ isPinned: -1, createdAt: -1 }).limit(5).lean();
+      const notices = await Notice.find(noticeAudience(user)).sort({ isPinned: -1, createdAt: -1 }).limit(5).lean();
       if (!notices.length) {
         return "There are no notices posted right now. Check the Notices section in the sidebar for updates.";
       }
@@ -481,7 +482,7 @@ class CampusBuddy {
       const list = scholarships
         .map(
           (s, i) =>
-            `${i + 1}. ${s.name} (${s.provider}) — ${s.amount} | Status: ${s.status} | Deadline: ${new Date(s.deadline).toLocaleDateString()}`
+            `${i + 1}. ${s.name} (${s.provider}) — ${s.amount} | Status: ${applicationStatus(s)} | Deadline: ${new Date(s.deadline).toLocaleDateString()}`
         )
         .join("\n");
       return `Scholarships:\n${list}`;

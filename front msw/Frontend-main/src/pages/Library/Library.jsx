@@ -1,3 +1,4 @@
+import usePortalList from "../../hooks/usePortalList";
 import { useEffect, useState, useContext, useRef } from "react";
 import {
   Alert,
@@ -43,9 +44,6 @@ export default function Library() {
   const canManage = ["admin", "hod", "director", "faculty"].includes(user?.roleName);
 
   const [tab, setTab] = useState(0);
-  const [books, setBooks] = useState([]);
-  const [issues, setIssues] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [scanCode, setScanCode] = useState("");
   const [openCamera, setOpenCamera] = useState(false);
@@ -60,34 +58,11 @@ export default function Library() {
   const [bookForm, setBookForm] = useState({ title: "", author: "", isbn: "", category: "Social Work", totalCopies: 1 });
   const [issueForm, setIssueForm] = useState({ studentName: "", studentEmail: "", dueDate: "" });
 
-  const fetchBooks = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/library/books", { params: { search: search.trim() || undefined } });
-      setBooks(res.data?.data?.books || []);
-    } catch {
-      setBooks([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { items: books, loading, error, refresh: fetchBooks } =
+    usePortalList("/library/books", "books", { search });
 
-  const fetchIssues = async () => {
-    try {
-      const res = await api.get("/library/issues");
-      setIssues(res.data?.data?.issues || []);
-    } catch {
-      setIssues([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchBooks();
-  }, [search]);
-
-  useEffect(() => {
-    if (canManage && tab === 1) fetchIssues();
-  }, [tab, canManage]);
+  const { items: issues, loading: issuesLoading, error: issueError, refresh: fetchIssues } =
+    usePortalList("/library/issues", "issues", { enabled: canManage && tab === 1 });
 
   const handleAddBook = async (e) => {
     e.preventDefault();
@@ -366,7 +341,9 @@ export default function Library() {
               </CardContent>
             </Card>
 
-            {loading ? (
+            {error ? (
+          <Alert severity="error" action={<Button onClick={fetchBooks}>Retry</Button>}>{error}</Alert>
+        ) : loading ? (
               <Box display="flex" justifyContent="center" py={6}>
                 <CircularProgress />
               </Box>
@@ -423,7 +400,9 @@ export default function Library() {
           </>
         ) : (
           <Stack spacing={2}>
-            {issues.length === 0 ? (
+            {issueError ? (
+              <Alert severity="error" action={<Button onClick={fetchIssues}>Retry</Button>}>{issueError}</Alert>
+            ) : issuesLoading ? <CircularProgress /> : issues.length === 0 ? (
               <Card>
                 <CardContent sx={{ textAlign: "center", py: 5 }}>
                   <Typography color="text.secondary">No issued books recorded yet.</Typography>
@@ -551,7 +530,7 @@ export default function Library() {
             </Stack>
 
             <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-              Point your camera at the book's ISBN barcode or QR code, or upload a photo if this device has no webcam.
+              Point your camera at the book’s ISBN barcode or QR code, or upload a photo if this device has no webcam.
             </Typography>
           </DialogContent>
           <DialogActions>
@@ -580,7 +559,7 @@ export default function Library() {
 
         <Dialog open={Boolean(issueBookTarget)} onClose={() => setIssueBookTarget(null)} fullWidth maxWidth="sm">
           <form onSubmit={handleIssueBook}>
-            <DialogTitle>Issue "{issueBookTarget?.title}"</DialogTitle>
+            <DialogTitle>Issue “{issueBookTarget?.title}”</DialogTitle>
             <DialogContent>
               <Stack spacing={2} mt={1}>
                 <TextField label="Student Name" required fullWidth value={issueForm.studentName} onChange={(e) => setIssueForm({ ...issueForm, studentName: e.target.value })} />

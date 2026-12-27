@@ -234,7 +234,7 @@ function App() {
                   <Route
                     path="/admin/add-user"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["admin"]}>
                         <LazyLoadWrapper component={User} />
                       </ProtectedRouteWrapper>
                     }
@@ -242,7 +242,7 @@ function App() {
                   <Route
                     path="/admin/users"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["admin"]}>
                         <LazyLoadWrapper component={ViewUsers} />
                       </ProtectedRouteWrapper>
                     }
@@ -250,7 +250,7 @@ function App() {
                   <Route
                     path="/director/users"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["director"]}>
                         <LazyLoadWrapper component={ViewUsers} />
                       </ProtectedRouteWrapper>
                     }
@@ -258,7 +258,7 @@ function App() {
                   <Route
                     path="/admin/mentor-assignment"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["admin"]}>
                         <LazyLoadWrapper component={MentorAllocation} />
                       </ProtectedRouteWrapper>
                     }
@@ -266,7 +266,7 @@ function App() {
                   <Route
                     path="/admin/data"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["admin"]}>
                         <LazyLoadWrapper component={Data} />
                       </ProtectedRouteWrapper>
                     }
@@ -324,7 +324,7 @@ function App() {
                   <Route
                     path="/mentees"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["faculty", "hod", "director"]}>
                         <LazyLoadWrapper component={FetchStudentProfile} />
                       </ProtectedRouteWrapper>
                     }
@@ -409,7 +409,7 @@ function App() {
                   <Route
                     path="/report"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["admin", "hod", "director", "faculty"]}>
                         <LazyLoadWrapper component={Report} />
                       </ProtectedRouteWrapper>
                     }
@@ -434,27 +434,51 @@ function App() {
                   <Route path="/faculty/FacultyProfile" element={<Navigate replace to="/faculty/profile" />} />
                   <Route
                     path="/notices"
-                    element={<LazyLoadWrapper component={Notices} />}
+                    element={
+                      <ProtectedRouteWrapper>
+                        <LazyLoadWrapper component={Notices} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/scholarships"
-                    element={<LazyLoadWrapper component={Scholarships} />}
+                    element={
+                      <ProtectedRouteWrapper>
+                        <LazyLoadWrapper component={Scholarships} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/library"
-                    element={<LazyLoadWrapper component={Library} />}
+                    element={
+                      <ProtectedRouteWrapper>
+                        <LazyLoadWrapper component={Library} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/grievance"
-                    element={<LazyLoadWrapper component={Grievance} />}
+                    element={
+                      <ProtectedRouteWrapper>
+                        <LazyLoadWrapper component={Grievance} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/faculty/take-attendance"
-                    element={<LazyLoadWrapper component={TakeAttendance} />}
+                    element={
+                      <ProtectedRouteWrapper allowedRoles={["faculty", "admin", "hod", "director"]}>
+                        <LazyLoadWrapper component={TakeAttendance} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/fees"
-                    element={<LazyLoadWrapper component={Fees} />}
+                    element={
+                      <ProtectedRouteWrapper>
+                        <LazyLoadWrapper component={Fees} />
+                      </ProtectedRouteWrapper>
+                    }
                   />
                   <Route
                     path="/settings"
@@ -499,7 +523,7 @@ function App() {
                   <Route
                     path="/mentor-mentee-conversation"
                     element={
-                      <ProtectedRouteWrapper>
+                      <ProtectedRouteWrapper allowedRoles={["faculty", "hod", "director"]}>
                         <LazyLoadWrapper component={MentorMenteeConversation} />
                       </ProtectedRouteWrapper>
                     }

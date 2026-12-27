@@ -1,3 +1,4 @@
+import { portalRoles } from "../utils/access.js";
 import { promisify } from "util";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
@@ -10,7 +11,7 @@ import { compare } from "../utils/passwordHelper.js";
 import { createHash } from "crypto";
 
 const signToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET || "local-development-only", {
+  jwt.sign({ id }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || "90d",
   });
 
@@ -43,10 +44,13 @@ const createSendToken = (user, statusCode, res) => {
 // Signup
 export const signup = catchAsync(async (req, res, next) => {
   const { name, email, password, passwordConfirm, roleName, phone, semester, firstName, lastName, ...studentData } = req.body;
+  if (typeof password !== "string" || password.length < 8 || password !== passwordConfirm) {
+    return next(new AppError("Enter matching passwords of at least 8 characters", 400));
+  }
 
   // Validate roleName is provided
-  if (!roleName) {
-    return next(new AppError("Role name is required", 400));
+  if (typeof roleName !== "string" || !portalRoles.includes(roleName.toLowerCase())) {
+    return next(new AppError("Choose a valid portal role", 400));
   }
 
   // Find the role based on its name (case insensitive)
@@ -55,48 +59,37 @@ export const signup = catchAsync(async (req, res, next) => {
     return next(new AppError("Invalid role", 400));
   }
 
-  const newUser = await User.create({
-    name,
-    email,
-    password,
-    passwordConfirm,
-    role: role._id,
-    roleName: role.name, // Use the exact role name from the database
-    phone // Add phone number to User model
+  const newUser = new User({
+    name, email, password, passwordConfirm, role: role._id, roleName: role.name, phone,
   });
-
-  // If the user is a student, create a student profile
-  if (roleName.toLowerCase() === "student") {
-    // Validate required student fields
-    if (!semester) {
-      return next(new AppError("Semester is required for student registration", 400));
+  let profile;
+  if (role.name === "student") {
+    if (!Number.isInteger(Number(semester)) || Number(semester) < 1 || Number(semester) > 4) {
+      return next(new AppError("Choose semester 1 to 4", 400));
     }
-
-    // Get first and last name - use provided or extract from full name
-    let firstNameToUse = firstName;
-    let lastNameToUse = lastName;
-    
-    if (!firstName || !lastName) {
-      const nameParts = name.split(" ");
-      firstNameToUse = nameParts[0];
-      lastNameToUse = nameParts.length > 1 ? nameParts.slice(1).join(" ") : firstNameToUse;
-    }
-
-    const studentProfileData = {
+    const parts = String(name || "").trim().split(/\s+/);
+    profile = new StudentProfile({
       userId: newUser._id,
-      fullName: {
-        firstName: firstNameToUse,
-        lastName: lastNameToUse,
-      },
-      email: email,
-      sem: semester,
-      mobileNumber: phone, // Add phone number to StudentProfile model
-      ...studentData
-    };
-
-    await StudentProfile.create(studentProfileData);
+      fullName: { firstName: firstName || parts[0], lastName: lastName || parts.slice(1).join(" ") || parts[0] },
+      email, sem: semester, mobileNumber: phone,
+      department: studentData.department || "MSW",
+      usn: studentData.usn,
+    });
+    await profile.validate();
+    newUser.profile = profile._id;
   }
-
+  await newUser.save();
+  if (profile) {
+    try {
+      await profile.save();
+    } catch (error) {
+      await User.deleteOne({ _id: newUser._id });
+      throw error;
+    }
+  }
+  if (req.user) {
+    return res.status(201).json({ status: "success", data: { user: { _id: newUser._id, name, email } } });
+  }
   createSendToken(newUser, 201, res);
 });
 
@@ -121,7 +114,7 @@ export const login = catchAsync(async (req, res, next) => {
   const { email, password } = req.body;
 
   // 1) Check if email and password exist
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
     return next(new AppError("Please provide email and password", 400));
   }
 
@@ -132,12 +125,14 @@ export const login = catchAsync(async (req, res, next) => {
     return next(new AppError("Incorrect email or password", 401));
   }
 
+  if (user.status !== "active") return next(new AppError("Contact your administrator to activate this account", 403));
   createSendToken(user, 200, res);
 });
 
 // Protect middleware
+const verified = Symbol("verified");
 export const protect = catchAsync(async (req, res, next) => {
-  // 1) Check if the token exists
+  if (req[verified]) return next();
   let token;
   if (
     req.headers.authorization &&
@@ -170,6 +165,12 @@ export const protect = catchAsync(async (req, res, next) => {
     );
   }
 
+  const role = currentUser.role?.name;
+  if (!portalRoles.includes(role) || (currentUser.status && currentUser.status !== "active")) {
+    return next(new AppError("Account access is disabled. Contact your administrator.", 403));
+  }
+  currentUser.roleName = role;
+  req[verified] = true;
   req.user = currentUser;
   next();
 });
@@ -189,26 +190,21 @@ export const restrictTo = (...roles) => {
 // Forgot Password
 // controllers/authController.js - Update forgotPassword function
 export const forgotPassword = catchAsync(async (req, res, next) => {
-  const user = await User.findOne({ email: req.body.email });
-
-  if (!user) {
-    return next(new AppError("There is no user with that email address.", 404));
-  }
+  const email = req.body.email;
+  if (typeof email !== "string" || !email.trim()) return next(new AppError("Enter your email address", 400));
+  const success = () => res.json({ status: "success", message: "If an account exists, check your email." });
+  const user = await User.findOne({ email: email.trim().toLowerCase() });
+  if (!user) return success();
 
   const resetToken = user.createPasswordResetToken();
   await user.save({ validateBeforeSave: false });
 
-  // CHANGE THIS: Point to your React frontend, not the API
-const resetURL = `${process.env.CLIENT_HOST}/resetPassword/${resetToken}`;
-  
-  // For production, use environment variables
-  // const resetURL = `${process.env.FRONTEND_URL}/reset-password/${resetToken}`;
-
+  const resetURL = `${process.env.CLIENT_HOST}/reset-password/${resetToken}`;
   const message = `Forgot your password? Click the link below to reset it:\n\n${resetURL}\n\nIf you didn't forget your password, please ignore this email.`;
 
   const htmlMessage = `
     <h2>Password Reset Request</h2>
-    <p>Hi ${user.name},</p>
+    <p>Hello,</p>
     <p>You requested a password reset. Click the link below to reset your password:</p>
     <a href="${resetURL}" style="display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px;">Reset Password</a>
     <p>Or copy and paste this link in your browser:</p>
@@ -227,10 +223,7 @@ const resetURL = `${process.env.CLIENT_HOST}/resetPassword/${resetToken}`;
       html: htmlMessage
     });
 
-    res.status(200).json({
-      status: "success",
-      message: "Token sent to email!",
-    });
+    return success();
   } catch (err) {
     user.passwordResetToken = undefined;
     user.passwordResetExpires = undefined;

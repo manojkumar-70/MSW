@@ -4,12 +4,10 @@ import app from "./index.js";
 import logger from "./utils/logger.js";
 import SocketManager from "./utils/socketManager.js";
 import socketController from "./controllers/socketController.js";
-import morganMiddleware from "./utils/morganMiddleware.js";
-import { ragAnswer } from './rag.js';
 
 
 
-app.use(morganMiddleware);
+
 console.log("✅ Swagger initialized");
 process.on("uncaughtException", (err) => {
   logger.error("UNCAUGHT EXCEPTION! 💥 Shutting down...", {
@@ -19,25 +17,10 @@ process.on("uncaughtException", (err) => {
   process.exit(1);
 });
 
-connectDB();
+if (!process.env.JWT_SECRET) throw new Error("Set JWT_SECRET before starting the API");
+await connectDB();
 
 const port = process.env.PORT || 3000;
-app.post('/api/ask', async (req, res) => {
-  const question = req.body.question;
-  if (!question) {
-    return res.status(400).json({ error: 'Missing "question" in request body' });
-  }
-
-  try {
-    const answer = await ragAnswer(question);
-    res.json({ answer });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'RAG pipeline failed' });
-  }
-});
-
-
 const server = app.listen(port, '0.0.0.0', () => {
   logger.info(`${process.env.NODE_ENV} Build 🔥`, {
     environment: process.env.NODE_ENV,
@@ -66,11 +49,5 @@ process.on("unhandledRejection", (err) => {
   });
   server.close(() => {
     process.exit(1);
-  });
-});
-app.all("*", (req, res, next) => {
-  res.status(404).json({
-    status: "fail",
-    message: `Can't find ${req.originalUrl} on this server!`,
   });
 });

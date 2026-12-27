@@ -74,3 +74,10 @@ describe("axios utility interceptors", () => {
     expect(error.message).toBe("An error occurred. Please try again.");
   });
 });
+
+it("bounds requests and explains timeouts", async () => {
+  const { default: api } = await import("./axios.js");
+  expect(api.defaults.timeout).toBe(30000);
+  const fail = api.interceptors.response.handlers[0].rejected;
+  await expect(fail({ code: "ECONNABORTED" })).rejects.toMatchObject({ message: expect.stringContaining("timed out") });
+});

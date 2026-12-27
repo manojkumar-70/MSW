@@ -1,7 +1,6 @@
 import { useState, useEffect, useContext, useCallback } from "react";
 import {
   Alert,
-  Box,
   Button,
   Chip,
   Container,
@@ -27,7 +26,7 @@ import { AuthContext } from "../../context/AuthContext";
 import { Link, useSearchParams } from "react-router-dom";
 import useStudentSemester from "../../hooks/useStudentSemester";
 import api from "../../utils/axios";
-import { summarizeIatSubjects } from "../../utils/scoreCalculator";
+import { semesterSubjects, summarizeIatSubjects } from "../../utils/scoreCalculator";
 import logger from "../../utils/logger.js";
 
 const Iat = () => {
@@ -95,36 +94,7 @@ const Iat = () => {
     setSelectedSemester(parseInt(event.target.value, 10));
   };
 
-  const getSubjectsForSemester = () => {
-    if (!selectedSemester) return [];
-    const semesterData = iatData.find((s) => s.semester === selectedSemester);
-    if (!semesterData) return [];
-
-    const subjectsMap = new Map();
-    semesterData.subjects.forEach((subject) => {
-      subjectsMap.set(subject.subjectCode, subject);
-    });
-    return Array.from(subjectsMap.values());
-  };
-
-  //  Get IAT marks for a specific subject and IAT number
-    const getIatMarks = (subjectCode, iatNumber) => {
-        if (!selectedSemester) return "";
-        const semesterData = iatData.find(s => s.semester === selectedSemester);
-        if (!semesterData) return "";
-
-        const subject = semesterData.subjects.find(s => s.subjectCode === subjectCode);
-        if (!subject) return "";
-
-        switch (iatNumber) {
-            case 1: return subject.iat1 || "";
-            case 2: return subject.iat2 || "";
-            case 3: return subject.avg || "";
-            default: return "";
-        }
-    };
-
-
+  const subjects = semesterSubjects(iatData, selectedSemester);
 
   return (
     <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 3 }, py: { xs: 2, sm: 3 } }}>
@@ -164,7 +134,7 @@ const Iat = () => {
       )}
 
       {!loading && !error && (() => {
-        const iatSummary = summarizeIatSubjects(getSubjectsForSemester());
+        const iatSummary = summarizeIatSubjects(subjects);
         return (
           <>
             {iatSummary && (
@@ -242,15 +212,15 @@ const Iat = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {getSubjectsForSemester().length === 0 ? (
+            {subjects.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} align="center" sx={{ border: "1px solid gray", py: 3 }}>
                   No IAT data available for the selected semester.
                 </TableCell>
               </TableRow>
             ) : (
-            getSubjectsForSemester().map((subject) => (
-              <TableRow key={subject.subjectCode}>
+            subjects.map((subject, index) => (
+              <TableRow key={subject.subjectCode || subject.subjectName || index}>
                 <TableCell sx={{ border: "1px solid gray", display: { xs: "none", sm: "table-cell" } }}>
                   {subject.subjectCode}
                 </TableCell>
@@ -258,13 +228,13 @@ const Iat = () => {
                   {subject.subjectName}
                 </TableCell>
                 <TableCell sx={{ border: "1px solid gray" }}>
-                    {getIatMarks(subject.subjectCode, 1)}
+                    {subject.iat1 ?? "—"}
                 </TableCell>
                 <TableCell sx={{ border: "1px solid gray" }}>
-                    {getIatMarks(subject.subjectCode, 2)}
+                    {subject.iat2 ?? "—"}
                 </TableCell>
                 <TableCell sx={{ border: "1px solid gray" }}>
-                    {getIatMarks(subject.subjectCode, 3)}
+                    {subject.avg ?? "—"}
                 </TableCell>
               </TableRow>
             ))

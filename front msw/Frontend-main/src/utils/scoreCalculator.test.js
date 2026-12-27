@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeExternalSubjects, summarizeIatSubjects } from "./scoreCalculator";
+import { semesterSubjects, summarizeExternalSubjects, summarizeIatSubjects } from "./scoreCalculator";
 
 describe("scoreCalculator", () => {
   it("computes IAT average percentage and pending IAT 2 score targets", () => {
@@ -42,4 +42,20 @@ describe("scoreCalculator", () => {
     expect(summarizeIatSubjects([])).toBeNull();
     expect(summarizeExternalSubjects([])).toBeNull();
   });
+});
+
+it("keeps zero marks and ignores stale averages, missing marks and invalid maxima", () => {
+  expect(summarizeIatSubjects([null, { iat1: 0, iat2: " ", avg: 42 }])).toMatchObject({
+    averageScore: 0, pendingTargets: [{ iat1: 0, needForPass: 40 }],
+  });
+  expect(summarizeIatSubjects([{ iat1: 10 }], 0)).toBeNull();
+  expect(summarizeExternalSubjects([{ internalMarks: 20, externalMarks: " ", total: 20 }])).toBeNull();
+  expect(summarizeExternalSubjects([{ internalMarks: 0, externalMarks: 44, result: "Pass" }]))
+    .toMatchObject({ passedCount: 1, totalObtained: 44 });
+});
+
+it("retains distinct uncoded subjects and tolerates a missing semester list", () => {
+  const rows = [{ subjectName: "A" }, { subjectName: "B" }];
+  expect(semesterSubjects([{ semester: 1, subjects: rows }], 1)).toEqual(rows);
+  expect(semesterSubjects([{ semester: 2 }], 2)).toEqual([]);
 });

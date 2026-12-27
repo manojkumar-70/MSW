@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import PropTypes from "prop-types";
+import { useState, useCallback } from "react";
 import * as Yup from "yup";
 import { useSnackbar } from "notistack";
 import { useForm } from "react-hook-form";
@@ -15,7 +16,6 @@ import {
   Divider,
   Button,
   useTheme,
-  alpha,
 } from "@mui/material";
 import { LoadingButton } from "@mui/lab";
 
@@ -41,7 +41,7 @@ const getUserSchema = (editingUser) => {
   };
 
   const passwordSchema = {
-    password: Yup.string().required("Password is required"),
+    password: Yup.string().min(8, "Use at least 8 characters").required("Password is required"),
     passwordConfirm: Yup.string()
       .required("Please confirm your password")
       .oneOf([Yup.ref("password"), null], "Passwords must match"),
@@ -61,28 +61,18 @@ const options = [
   { label: "Admin", value: "admin" },
   { label: "Faculty", value: "faculty" },
   { label: "Student", value: "student" },
-  // { label: "HOD", value: "hod" },
+  { label: "HOD", value: "hod" },
+  { label: "Director", value: "director" },
 ];
 
-const departmentOptions = [
-  "CSE",
-  "ISE",
-  "AIML",
-  "CSE(AIML)",
-  "AIDS",
-  "CS(DS)",
-  "ECE",
-  "MBA",
-  "MCA",
-];
+const departmentOptions = ["MSW"];
 
-const semesterOptions = Array.from({ length: 8 }, (_, i) => i + 1);
+const semesterOptions = Array.from({ length: 4 }, (_, i) => i + 1);
 
 export default function UserForm({ editingUser }) {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
   const [avatar, setAvatar] = useState(null);
-  const [roleId, setRoleId] = useState("");
 
   // Form initialization
   const methods = useForm({
@@ -93,9 +83,9 @@ export default function UserForm({ editingUser }) {
       phone: editingUser?.phone || "",
       password: "",
       passwordConfirm: "",
-      department: "",
+      department: editingUser?.department || "MSW",
       sem: "",
-      role: editingUser?.role || "student",
+      role: editingUser?.roleName || "student",
       usn: "",
     },
   });
@@ -107,34 +97,17 @@ export default function UserForm({ editingUser }) {
     formState: { isSubmitting },
   } = methods;
 
-  // Remove the role ID fetching effect
-  useEffect(() => {
-    const fetchRoleId = async () => {
-      try {
-        const response = await api.get(`/roles/${methods.getValues("role")}`);
-        const resolvedRoleId =
-          response.data?._id ||
-          response.data?.data?._id ||
-          response.data?.data?.role?._id ||
-          response.data?.role?._id ||
-          "";
-        setRoleId(resolvedRoleId);
-      } catch (error) {
-        logger.error("Failed to fetch role ID:", error);
-        enqueueSnackbar("Failed to fetch role information", {
-          variant: "error",
-        });
-      }
-    };
-
-    fetchRoleId();
-  }, [methods.watch("role")]);
 
   //handle form submission
   const onSubmit = useCallback(
     async (formData) => {
-      logger.info("Form data:", formData);
       try {
+        if (editingUser) {
+          const { name, email, phone, role } = formData;
+          await api.patch(`/users/${editingUser._id}`, { name, email, phone, roleName: role });
+          enqueueSnackbar("Account updated", { variant: "success" });
+          return;
+        }
         // Split the name into first and last name
         const nameParts = formData.name.trim().split(/\s+/);
         const firstName = nameParts[0];
@@ -149,18 +122,15 @@ export default function UserForm({ editingUser }) {
           password: formData.password,
           passwordConfirm: formData.passwordConfirm,
           // avatar: avatar ? avatar.name || avatar : "",
-          ...(roleId ? { role: roleId } : {}),
           roleName: formData.role, // Use roleName instead of role ID
         };
         if (avatar && (typeof avatar === "string" || avatar.name)) {
           userData.avatar = typeof avatar === "string" ? avatar : avatar.name;
         }
 
-        logger.info("Creating user with data:", userData);
         const userResponse = await api.post("/users", {
           ...userData,
         });
-        logger.info("User Response to create User:", userResponse.data);
 
         //Create a profile with userId
         if (userData.roleName == "student") {
@@ -177,20 +147,17 @@ export default function UserForm({ editingUser }) {
             mobileNumber: formData.phone,
           };
 
-          logger.info("Creating profile with data:", profileData);
 
           const profileResponse = await api.post(
             "/students/profile",
             profileData
           );
-          logger.info("Profile response:", profileResponse.data);
 
           if (!profileResponse.data?.data?.studentProfile?._id) {
             throw new Error("Profile creation failed");
           }
 
           const profileId = profileResponse.data.data.studentProfile._id;
-          logger.info("Profile ID", profileId);
           if (profileId) {
             // Update User with Profile ID
             await api.patch(`/users/${userResponse.data._id}`, {
@@ -202,7 +169,6 @@ export default function UserForm({ editingUser }) {
               const fetchResponse = await api.get(
                 `/student-profiles/${userResponse.data._id}`
               );
-              logger.info("Fetched student profile:", fetchResponse.data);
 
               if (!fetchResponse.data) {
                 logger.warn("Student profile response is empty");
@@ -219,7 +185,7 @@ export default function UserForm({ editingUser }) {
               );
             }
           }
-        } else {
+        } else if (userData.roleName === "faculty") {
           const profileData = {
             userId: userResponse.data._id,
             fullName: {
@@ -231,20 +197,17 @@ export default function UserForm({ editingUser }) {
             mobileNumber: formData.phone,
           };
 
-          logger.info("Creating profile with data:", profileData);
 
           const profileResponse = await api.post(
             "/faculty/profile",
             profileData
           );
-          logger.info("Faculty Profile response:", profileResponse.data);
 
           if (!profileResponse.data?.data?.facultyProfile?._id) {
             throw new Error("Faculty Profile creation failed");
           }
 
           const profileId = profileResponse.data.data.facultyProfile._id;
-          logger.info("Faculty Profile ID", profileId);
           if (profileId) {
             // Update User with Profile ID
             await api.patch(`/users/${userResponse.data._id}`, {
@@ -264,7 +227,7 @@ export default function UserForm({ editingUser }) {
         );
       }
     },
-    [methods, avatar, reset, enqueueSnackbar]
+    [avatar, reset, enqueueSnackbar, editingUser]
   );
 
   // Handle avatar drop
@@ -430,7 +393,13 @@ export default function UserForm({ editingUser }) {
                   }}
                 >
                   {methods.watch("role") === "student" && (
-                    <RHFTextField name="usn" label="USN" fullWidth />
+                    <>
+                      <RHFTextField name="usn" label="USN" fullWidth />
+                      <RHFSelect name="sem" label="Semester" fullWidth>
+                        <option value="">Select semester</option>
+                        {semesterOptions.map(n => <option key={n} value={n}>{n}</option>)}
+                      </RHFSelect>
+                    </>
                   )}
                 </Box>
 
@@ -513,3 +482,5 @@ export default function UserForm({ editingUser }) {
 }
 
 export { getUserSchema };
+
+UserForm.propTypes = { editingUser: PropTypes.object };

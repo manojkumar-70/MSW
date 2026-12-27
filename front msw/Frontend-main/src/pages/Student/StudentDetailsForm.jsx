@@ -1,8 +1,9 @@
+import PropTypes from "prop-types";
 import { useSnackbar } from "notistack";
 import { useCallback, useContext, useState, useEffect } from "react";
 import api from "../../utils/axios";
 // form
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { AuthContext } from "../../context/AuthContext";
 
 // @mui
@@ -23,19 +24,9 @@ const yesNoOptions = [
   { value: "no", label: "No" },
 ];
 
-const departmentOptions = [
-  "CSE",
-  "ISE",
-  "AIML",
-  "CSE(AIML)",
-  "AIDS",
-  "CS(DS)",
-  "ECE",
-  "MBA",
-  "MCA"
-];
+const departmentOptions = ["MSW"];
 
-const semesterOptions = Array.from({ length: 8 }, (_, i) => i + 1);
+const semesterOptions = Array.from({ length: 4 }, (_, i) => i + 1);
 
 const nationalityOptions = [
   "Indian",
@@ -63,7 +54,7 @@ const getCloudinaryPublicId = (url) => {
   }
 };
 
-export default function StudentDetailsForm({ colorMode, menteeId, isAdminEdit }) {
+export default function StudentDetailsForm({ menteeId, isAdminEdit }) {
   const { enqueueSnackbar } = useSnackbar();
   const { user } = useContext(AuthContext);
   const [isDataFetched, setIsDataFetched] = useState(false);
@@ -97,57 +88,7 @@ export default function StudentDetailsForm({ colorMode, menteeId, isAdminEdit })
       }
     }
   });
-  const watchedValues = useWatch({
-    control: methods.control,
-    name: [
-      "studentProfile.fullName.firstName",
-      "studentProfile.fullName.middleName",
-      "studentProfile.fullName.lastName",
-      "studentProfile.department",
-      "studentProfile.sem",
-      "studentProfile.personalEmail",
-      "studentProfile.email",
-      "studentProfile.usn",
-      "studentProfile.dateOfBirth",
-      "studentProfile.bloodGroup",
-      "studentProfile.mobileNumber",
-      "studentProfile.alternatePhoneNumber",
-      "studentProfile.nationality",
-      "studentProfile.domicile",
-      "studentProfile.category",
-      "studentProfile.caste",
-      "studentProfile.aadharCardNumber",
-      "studentProfile.admissionDate",
-      "studentProfile.hostelite",
-      "studentProfile.physicallyChallenged",
-    ],
-  });
-  const shouldShrink = (fieldName) => {
-    const fieldIndex = [
-      "studentProfile.fullName.firstName",
-      "studentProfile.fullName.middleName",
-      "studentProfile.fullName.lastName",
-      "studentProfile.department",
-      "studentProfile.sem",
-      "studentProfile.personalEmail",
-      // "studentProfile.mentorName",
-      "studentProfile.email",
-      "studentProfile.usn",
-      "studentProfile.dateOfBirth",
-      "studentProfile.bloodGroup",
-      "studentProfile.mobileNumber",
-      "studentProfile.alternatePhoneNumber",
-      "studentProfile.nationality",
-      "studentProfile.domicile",
-      "studentProfile.category",
-      "studentProfile.caste",
-      "studentProfile.aadharCardNumber",
-      "studentProfile.admissionDate",
-      "studentProfile.hostelite",
-      "studentProfile.physicallyChallenged",
-    ].indexOf(fieldName);
-    return true;
-  };
+  const shouldShrink = () => true;
 
   const {
     handleSubmit,
@@ -155,7 +96,6 @@ export default function StudentDetailsForm({ colorMode, menteeId, isAdminEdit })
     formState: { isSubmitting },
     setValue,
     watch,
-    trigger,
   } = methods;
 
   const fetchStudentData = useCallback(async () => {
@@ -215,81 +155,6 @@ export default function StudentDetailsForm({ colorMode, menteeId, isAdminEdit })
     reset();
     setIsDataFetched(false);
   };
-
-  const compressImage = (file, maxWidth = 800, maxHeight = 800, quality = 0.7) => {
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = (event) => {
-        const img = new Image();
-        img.src = event.target.result;
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          
-          // Calculate new dimensions
-          if (width > height) {
-            if (width > maxWidth) {
-              height = Math.round((height * maxWidth) / width);
-              width = maxWidth;
-            }
-          } else {
-            if (height > maxHeight) {
-              width = Math.round((width * maxHeight) / height);
-              height = maxHeight;
-            }
-          }
-          
-          canvas.width = width;
-          canvas.height = height;
-          
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          
-          // Get the compressed base64 string
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          resolve(dataUrl);
-        };
-      };
-    });
-  };
-
-  const handleDropAvatar = useCallback(
-    async (acceptedFiles) => {
-      const file = acceptedFiles[0];
-      
-      if (file) {
-        logger.info("File received:", {
-          name: file.name,
-          type: file.type,
-          size: file.size
-        });
-        
-        try {
-          // Compress/resize the image before converting to base64
-          // logger.info("Starting image compression...");
-          const compressedBase64 = await compressImage(file, 800, 800, 0.7);
-          // logger.info("Image compressed successfully");
-          
-          // Store the compressed base64 string directly without uploading to Cloudinary
-          setValue('studentProfile.photo', compressedBase64);
-          
-          // Create a preview URL for display
-          const previewUrl = URL.createObjectURL(file);
-          setValue('studentProfile.photoPreview', previewUrl);
-          // logger.info("Form values updated with new image");
-          
-          // Force a re-render if needed
-          trigger('studentProfile.photo');
-        } catch (error) {
-          logger.error("Error processing image:", error);
-          enqueueSnackbar("Error processing image", { variant: "error" });
-        }
-      }
-    },
-    [setValue, trigger, enqueueSnackbar]
-  );
 
   const onSubmit = async (data) => {
     try {
@@ -725,3 +590,5 @@ export default function StudentDetailsForm({ colorMode, menteeId, isAdminEdit })
     </FormProvider>
   );
 }
+
+StudentDetailsForm.propTypes = { menteeId: PropTypes.string, isAdminEdit: PropTypes.bool };

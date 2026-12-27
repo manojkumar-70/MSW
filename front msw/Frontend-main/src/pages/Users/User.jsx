@@ -1,5 +1,5 @@
 import { capitalCase } from "change-case";
-import { useState } from "react";
+import { useLocation } from "react-router-dom";
 // @mui
 import { Container, Tab, Box, Tabs, useTheme } from "@mui/material";
 // routes
@@ -10,18 +10,18 @@ import useTabs from "../../hooks/useTabs";
 // components
 import Page from "../../components/Page";
 import Iconify from "../../components/Iconify";
-import HeaderBreadcrumbs from "../../components/HeaderBreadcrumbs";
+
 // sections
 
 import UserForm from "./UserForm";
-import UserList from "./UserList";
-import React from "react";
+
+
 
 // ----------------------------------------------------------------------
 
 export default function User() {
   const theme = useTheme();
-  const [editingUser, setEditingUser] = useState(null);
+  const editingUser = useLocation().state?.editingUser;
   const { currentTab, onChangeTab } = useTabs("Create User");
 
   const ACCOUNT_TABS = [
@@ -30,18 +30,6 @@ export default function User() {
       icon: <Iconify icon={"ic:round-account-box"} width={20} height={20} />,
       component: <UserForm editingUser={editingUser} />,
     },
-    // {
-    //   value: "User List",
-    //   icon: <Iconify icon={"ic:round-account-box"} width={20} height={20} />,
-    //   component: (
-    //     <UserList
-    //       onEdit={(user) => {
-    //         setEditingUser(user);
-    //         onChangeTab(null, "Create User");
-    //       }}
-    //     />
-    //   ),
-    // },
   ];
 
   return (
@@ -69,7 +57,7 @@ export default function User() {
             <Tab
               disableRipple
               key={tab.value}
-              label={capitalCase(tab.value)}
+              label={editingUser ? "Edit account" : capitalCase(tab.value)}
               icon={tab.icon}
               value={tab.value}
             />

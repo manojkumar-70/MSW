@@ -8,7 +8,7 @@ export default function ViewUsers() {
 
   const handleEdit = (user) => {
     if (user.roleName === "student") {
-      navigate(`/student/profile/${user._id}?adminEdit=true`);
+      navigate(`/student/profile?menteeId=${user._id}&adminEdit=true`);
     } else {
       navigate("/admin/add-user", { state: { editingUser: user } });
     }

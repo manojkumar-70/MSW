@@ -1,13 +1,15 @@
 import mongoose from "mongoose";
-const { model, Schema } = mongoose;
+const { model } = mongoose;
 
 const ComplaintSchema = new mongoose.Schema(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      ref: "Users",
       required: false,
     },
+    category: { type: String, default: "Other", maxlength: 80 },
+    status: { type: String, enum: ["Open", "Resolved"], default: "Open" },
     complaintSubject: { type: String },
     complaintDescription: { type: String },
     complaintSeverity: { type: String },

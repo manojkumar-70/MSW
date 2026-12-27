@@ -1,5 +1,3 @@
-import PropTypes from "prop-types";
-import { noCase } from "change-case";
 import { useState } from "react";
 // @mui
 import {
@@ -28,7 +26,7 @@ import { useUnreadNotifications } from "../../hooks/useNotifications";
 export default function NotificationsPopover() {
   const theme = useTheme();
   const isLight = theme.palette.mode === 'light';
-  const { unreadNotifications, markAllAsRead } = useUnreadNotifications();
+  const { unreadNotifications, markAllAsRead, error, refresh } = useUnreadNotifications();
 
   const totalUnRead = unreadNotifications.filter(
     (item) => item.isUnread === true
@@ -48,6 +46,7 @@ export default function NotificationsPopover() {
     <>
       <IconButtonAnimate
         color={open ? (isLight ? "primary" : "info") : "default"}
+        aria-label="Notifications"
         onClick={handleOpen}
         sx={{ 
           width: 40, 
@@ -82,7 +81,7 @@ export default function NotificationsPopover() {
 
           {totalUnRead > 0 && (
             <Tooltip title=" Mark all as read">
-              <IconButtonAnimate color={isLight ? "primary" : "info"} onClick={markAllAsRead}>
+              <IconButtonAnimate color={isLight ? "primary" : "info"} aria-label="Mark all as read" onClick={markAllAsRead}>
                 <Iconify icon="eva:done-all-fill" width={20} height={20} />
               </IconButtonAnimate>
             </Tooltip>
@@ -91,7 +90,7 @@ export default function NotificationsPopover() {
 
         <Divider sx={{ borderStyle: "dashed" }} />
 
-        <Scrollbar sx={{ height: { xs: 340, sm: "auto" } }}>
+        <Scrollbar sx={{ maxHeight: "55vh" }}>
           <List
             disablePadding
             subheader={
@@ -108,7 +107,7 @@ export default function NotificationsPopover() {
               </ListSubheader>
             }
           >
-            {unreadNotifications.slice(0, 2).map((notification) => (
+            {unreadNotifications.map((notification) => (
               <NotificationItem
                 key={notification._id}
                 notification={notification}
@@ -116,31 +115,9 @@ export default function NotificationsPopover() {
             ))}
           </List>
 
-          <List
-            disablePadding
-            subheader={
-              <ListSubheader
-                disableSticky
-                sx={{ 
-                  py: 1, 
-                  px: 2.5, 
-                  typography: "overline",
-                  color: theme.palette.text.secondary 
-                }}
-              >
-                Before that
-              </ListSubheader>
-            }
-          ></List>
+          {error && <Typography role="alert" sx={{ p: 2 }}>{error}</Typography>}
         </Scrollbar>
-
-        <Divider sx={{ borderStyle: "dashed" }} />
-
-        <Box sx={{ p: 1 }}>
-          <Button fullWidth disableRipple>
-            View All
-          </Button>
-        </Box>
+        <Button fullWidth onClick={refresh}>Refresh notifications</Button>
       </MenuPopover>
     </>
   );

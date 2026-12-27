@@ -15,7 +15,7 @@ NotificationItem.propTypes = {
   notification: PropTypes.shape({
     createdAt: PropTypes.any,
     id: PropTypes.string,
-    isUnRead: PropTypes.bool,
+    isUnread: PropTypes.bool,
     title: PropTypes.string,
     description: PropTypes.string,
     type: PropTypes.string,
@@ -36,7 +36,7 @@ export default function NotificationItem({ notification }) {
         variant="body2"
         sx={{ color: "text.secondary" }}
       >
-        &nbsp; {noCase(notification.description)}
+        &nbsp; {noCase(notification.description || "")}
       </Typography>
     </Typography>
   );
@@ -47,7 +47,7 @@ export default function NotificationItem({ notification }) {
         py: 1.5,
         px: 2.5,
         mt: "1px",
-        ...(notification.isUnRead && {
+        ...(notification.isUnread && {
           bgcolor: "action.selected",
         }),
       }}

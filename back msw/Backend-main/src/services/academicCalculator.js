@@ -37,17 +37,20 @@ function formatMarkValue(value) {
  * using integer-scaled arithmetic to avoid floating-point rounding drift.
  */
 export function calculateAttendanceNeed(attended, total, targetPercent = DEFAULT_ATTENDANCE_TARGET) {
+  if ([attended, total, targetPercent].some(value =>
+    !["number", "string"].includes(typeof value) || !String(value).trim()
+  )) return null;
   const a = Number(attended);
   const t = Number(total);
   const p = Number(targetPercent);
 
-  if (!Number.isFinite(a) || !Number.isFinite(t) || !Number.isFinite(p) || a < 0 || t < 0 || p <= 0 || p > 100) {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(t) || !Number.isFinite(p) || a < 0 || t < 0 || p <= 0 || p > 100) {
     return null;
   }
 
   const currentPercent = t > 0 ? Number(((a / t) * 100).toFixed(2)) : 0;
 
-  if (t === 0) {
+  if (t === 0 && a === 0) {
     return {
       attended: 0,
       total: 0,

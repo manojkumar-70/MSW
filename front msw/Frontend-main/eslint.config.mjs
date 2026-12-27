@@ -4,7 +4,12 @@ import pluginReactConfig from "eslint-plugin-react/configs/recommended.js";
 
 
 export default [
-  {languageOptions: { globals: globals.browser }},
+  {
+    files: ["src/**/*.{js,jsx}"],
+    languageOptions: { globals: globals.browser },
+    settings: { react: { version: "detect" } },
+  },
   pluginJs.configs.recommended,
   pluginReactConfig,
+  { files: ["src/**/*.jsx"], rules: { "react/react-in-jsx-scope": "off" } },
 ];

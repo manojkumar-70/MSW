@@ -46,6 +46,13 @@ export const saveClassAttendance = catchAsync(async (req, res, next) => {
     return next(new AppError("Date, time slot, and attendance records are required", 400));
   }
 
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date ||
+      typeof timeSlot !== "string" || !timeSlot.trim() || (section && typeof section !== "string") ||
+      records.some(row => !row?.student || !["P", "A"].includes(row.status)) ||
+      new Set(records.map(row => String(row.student))).size !== records.length) {
+    return next(new AppError("Use a valid date, time slot and one P/A mark per student", 400));
+  }
   const attendance = await ClassAttendance.findOneAndUpdate(
     { date, timeSlot, section: section || "All" },
     {
@@ -63,7 +70,11 @@ export const saveClassAttendance = catchAsync(async (req, res, next) => {
 });
 
 export const getAttendanceHistory = catchAsync(async (req, res) => {
-  const history = await ClassAttendance.find().sort({ date: -1, createdAt: -1 }).limit(30);
+  const filter = {};
+  for (const key of ["date", "timeSlot", "section"]) {
+    if (typeof req.query[key] === "string" && req.query[key]) filter[key] = req.query[key];
+  }
+  const history = await ClassAttendance.find(filter).sort({ date: -1, createdAt: -1 }).limit(30);
   res.status(200).json({ status: "success", results: history.length, data: { history } });
 });
 
@@ -81,7 +92,7 @@ export const getStudentClassAttendance = catchAsync(async (req, res) => {
       timeSlot: s.timeSlot,
       subject: s.subject,
       section: s.section,
-      status: rec?.status || "P",
+      status: rec?.status ?? null,
     };
   });
 

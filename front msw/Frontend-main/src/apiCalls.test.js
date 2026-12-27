@@ -8,6 +8,7 @@ describe("askRag", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -16,10 +17,10 @@ describe("askRag", () => {
       ok: true,
       json: async () => ({ answer: "hello" }),
     });
-    global.fetch = fetchMock;
+    vi.stubGlobal("fetch", fetchMock);
 
     const { askRag } = await import("./apiCalls.js");
-    const result = await askRag("Where is CSE?");
+    const result = await askRag("Where is SEVA MSW College?");
 
     expect(fetchMock).toHaveBeenCalledWith(
       "http://localhost:3000/api/ask",
@@ -35,7 +36,7 @@ describe("askRag", () => {
       ok: false,
       json: async () => ({ error: "service unavailable" }),
     });
-    global.fetch = fetchMock;
+    vi.stubGlobal("fetch", fetchMock);
 
     const { askRag } = await import("./apiCalls.js");
 
@@ -43,4 +44,10 @@ describe("askRag", () => {
       "RAG request failed: service unavailable"
     );
   });
+});
+it("keeps post-login navigation on the portal", async () => {
+  const { safeReturnPath } = await import("./apiCalls.js");
+  expect(safeReturnPath("/fees?tab=2")).toBe("/fees?tab=2");
+  expect(safeReturnPath("https://example.org")).toBe("/");
+  expect(safeReturnPath("//example.org")).toBe("/");
 });

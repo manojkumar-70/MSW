@@ -27,7 +27,7 @@ import AssistantIcon from "@mui/icons-material/Assistant";
 import { AuthContext } from "../../context/AuthContext";
 import useStudentSemester from "../../hooks/useStudentSemester";
 import api from "../../utils/axios";
-import { computeAttendanceEligibility } from "../../utils/attendanceEligibility";
+import { computeAttendanceEligibility, semesterTotalsFor } from "../../utils/attendanceEligibility";
 
 import logger from "../../utils/logger.js";
 const Attendance = () => {
@@ -40,6 +40,7 @@ const Attendance = () => {
   const [classAttendance, setClassAttendance] = useState([]);
   const [studentInfo, setStudentInfo] = useState({ usn: '', name: '' });
   const [loading, setLoading] = useState(true);
+  const [warning, setWarning] = useState("");
   const [error, setError] = useState("");
   const [selectedSemester, setSelectedSemester] = useState(null); // Initialize to null
   const [selectedMonth, setSelectedMonth] = useState(0); // 0 for "All"
@@ -51,6 +52,11 @@ const Attendance = () => {
     }
 
     try {
+      setWarning("");
+      setError("");
+      setLoading(true);
+      setAttendanceData([]);
+      setClassAttendance([]);
       // Get menteeId from URL params if viewing as faculty
       const menteeId = searchParams.get('menteeId') || user?._id;
 
@@ -87,9 +93,9 @@ const Attendance = () => {
       try {
         const classRes = await api.get(`/class-attendance/student/${menteeId}`);
         classEntries = classRes.data?.data?.entries || [];
-        setClassAttendance(classEntries);
+        setClassAttendance(classEntries.filter(row => ["P", "A"].includes(row?.status)));
       } catch {
-        setClassAttendance([]);
+        setWarning("Could not load faculty attendance.");
       }
 
       const response = await api.get(`/students/attendance/${menteeId}`);
@@ -113,7 +119,7 @@ const Attendance = () => {
       setLoading(false);
     } catch (err) {
       logger.error("Attendance fetch error:", err); // Debug log
-      // No legacy semester attendance yet; class attendance will still render if present
+      if (err.response?.status !== 404) setWarning(prev => prev + " Could not load semester records.");
       setLoading(false);
     }
   }, [semesterLoading, searchParams, user, studentSemester]);
@@ -124,42 +130,10 @@ const Attendance = () => {
 
   // No need for transformBackendData in the old way
 
-    const getCumulativeAttendance = (subjectName, semester) => {
-        const semesterData = attendanceData.find(s => s.semester === semester);
-        if (!semesterData) return "No Data";
-
-        let totalAttended = 0;
-        let totalTaken = 0;
-
-        semesterData.months.forEach(monthData => {
-            const sub = monthData.subjects.find(s => s.subjectName === subjectName);
-            if (sub) {
-                totalAttended += sub.attendedClasses;
-                totalTaken += sub.totalClasses;
-            }
-        });
-
-        if (totalTaken === 0) return "No Data";
-        const percentage = ((totalAttended / totalTaken) * 100).toFixed(2);
-        return `${totalAttended}/${totalTaken} (${percentage}%)`;
-    };
-    const getOverallAttendance = (semester) => {
-        const semesterData = attendanceData.find(s => s.semester === semester);
-        if (!semesterData) return "No Data";
-        let totalAttended = 0;
-        let totalTaken = 0;
-
-        semesterData.months.forEach((monthData) => {
-          monthData.subjects.forEach((subject) => {
-            totalAttended += subject.attendedClasses;
-            totalTaken += subject.totalClasses;
-          });
-        });
-        if (totalTaken === 0) return "No Data";
-
-        const percentage = ((totalAttended / totalTaken) * 100).toFixed(2);
-        return `${totalAttended}/${totalTaken} (${percentage}%)`;
-      };
+  const getCumulativeAttendance = (subjectName, semester) => {
+    const { attended, total } = semesterTotalsFor(attendanceData.find(s => s.semester === semester), subjectName);
+    return total ? `${attended}/${total} (${((attended / total) * 100).toFixed(2)}%)` : "No Data";
+  };
 
   const getMonthAttendance = (subjectName, semester, month) => {
     if (month === 0) {
@@ -228,22 +202,7 @@ const Attendance = () => {
             .sort((a, b) => a.subjectName.localeCompare(b.subjectName));
     };
 
-    const getSemesterTotals = () => {
-      if (!selectedSemester) return { attended: 0, total: 0 };
-      const semesterData = attendanceData.find((s) => s.semester === selectedSemester);
-      if (!semesterData) return { attended: 0, total: 0 };
-      let attended = 0;
-      let total = 0;
-      semesterData.months.forEach((monthData) => {
-        monthData.subjects.forEach((subject) => {
-          attended += subject.attendedClasses || 0;
-          total += subject.totalClasses || 0;
-        });
-      });
-      return { attended, total };
-    };
-
-    const semesterTotals = getSemesterTotals();
+    const semesterTotals = semesterTotalsFor(attendanceData.find(s => s.semester === selectedSemester));
     const classPresentCount = classAttendance.filter((row) => row.status === "P").length;
     const eligibilityCards = [
       {
@@ -266,6 +225,9 @@ const Attendance = () => {
       >
         Attendance Report
       </Typography>
+      {!loading && warning && (
+        <Alert severity="warning" action={<Button onClick={fetchAttendance}>Retry</Button>}>{warning}</Alert>
+      )}
       {!loading && !error && eligibilityCards.length > 0 && (
         <Stack spacing={1.5} sx={{ mb: 2.5 }}>
           {eligibilityCards.map(({ title, stats }) => (
@@ -436,7 +398,7 @@ const Attendance = () => {
             <TableRow sx={{ fontWeight: "bold" }}>
               <TableCell colSpan={2}>Overall Attendance</TableCell>
               <TableCell>
-                {getOverallAttendance(selectedSemester)}
+                {getCumulativeAttendance(null, selectedSemester)}
                 <Box component="span" sx={{ ml: 1 }}>
                   (for selected semester)
                 </Box>

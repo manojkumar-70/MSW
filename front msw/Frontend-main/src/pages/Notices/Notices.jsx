@@ -1,5 +1,7 @@
-import { useEffect, useState, useContext } from "react";
+import usePortalList from "../../hooks/usePortalList";
+import { useState, useContext } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -44,27 +46,30 @@ export default function Notices() {
   const { user } = useContext(AuthContext);
   const { enqueueSnackbar } = useSnackbar();
   const canManage = ["admin", "faculty", "hod", "director"].includes(user?.roleName);
-  const [notices, setNotices] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
   const [openModal, setOpenModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({
-    title: "",
-    description: "",
-    category: "General",
-    isPinned: false,
-  });
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState({});
+  const openEditor = (notice = {}) => {
+    setEditing(notice._id || null);
+    setForm({
+      title: notice.title || "", description: notice.description || "",
+      category: notice.category || "General", isPinned: !!notice.isPinned,
+      targetRole: notice.targetRole || "all", attachmentUrl: notice.attachmentUrl || "",
+    });
+    setOpenModal(true);
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
       setSubmitting(true);
-      await api.post("/notices", form);
-      enqueueSnackbar("Notice posted", { variant: "success" });
+      if (editing) await api.patch(`/notices/${editing}`, form);
+      else await api.post("/notices", form);
+      enqueueSnackbar(editing ? "Notice updated" : "Notice posted", { variant: "success" });
       setOpenModal(false);
-      setForm({ title: "", description: "", category: "General", isPinned: false });
       fetchNotices();
     } catch (err) {
       enqueueSnackbar(err?.response?.data?.message || "Failed to post notice", { variant: "error" });
@@ -77,29 +82,14 @@ export default function Notices() {
     try {
       await api.delete(`/notices/${id}`);
       enqueueSnackbar("Notice deleted", { variant: "success" });
-      setNotices((prev) => prev.filter((n) => n._id !== id));
+      fetchNotices();
     } catch {
       enqueueSnackbar("Failed to delete notice", { variant: "error" });
     }
   };
 
-  const fetchNotices = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/notices", {
-        params: { category, search: search.trim() || undefined },
-      });
-      setNotices(res.data?.data?.notices || []);
-    } catch {
-      setNotices([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotices();
-  }, [category, search]);
+  const { items: notices, loading, error, refresh: fetchNotices } =
+    usePortalList("/notices", "notices", { search, category });
 
   return (
     <Page title="Notices & Circulars">
@@ -117,7 +107,7 @@ export default function Notices() {
             <Button
               variant="contained"
               startIcon={<AddIcon />}
-              onClick={() => setOpenModal(true)}
+              onClick={() => openEditor()}
             >
               Post Notice
             </Button>
@@ -157,7 +147,9 @@ export default function Notices() {
           </CardContent>
         </Card>
 
-        {loading ? (
+        {error ? (
+          <Alert severity="error" action={<Button onClick={fetchNotices}>Retry</Button>}>{error}</Alert>
+        ) : loading ? (
           <Box display="flex" justifyContent="center" py={6}>
             <CircularProgress />
           </Box>
@@ -194,7 +186,11 @@ export default function Notices() {
                       <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
                         {notice.description}
                       </Typography>
-                      <Typography variant="caption" color="text.disabled" display="block" mt={1.5}>
+                      {/^https:\/\//i.test(notice.attachmentUrl) && (
+                        <Button href={notice.attachmentUrl} target="_blank" rel="noopener noreferrer">View attachment</Button>
+                      )}
+                      {canManage && <Button onClick={() => openEditor(notice)}>Edit</Button>}
+                      <Typography variant="caption" color="text.secondary" display="block" mt={1.5}>
                         Posted {new Date(notice.createdAt).toLocaleDateString()}
                         {notice.createdBy?.name ? ` • ${notice.createdBy.name}` : ""}
                       </Typography>
@@ -218,7 +214,7 @@ export default function Notices() {
 
         <Dialog open={openModal} onClose={() => setOpenModal(false)} fullWidth maxWidth="sm">
           <form onSubmit={handleCreate}>
-            <DialogTitle>Post New Notice</DialogTitle>
+            <DialogTitle>{editing ? "Edit notice" : "Post new notice"}</DialogTitle>
             <DialogContent>
               <Stack spacing={2} mt={1}>
                 <TextField
@@ -250,6 +246,15 @@ export default function Notices() {
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
+                <TextField label="Audience" select value={form.targetRole || "all"}
+                  onChange={e => setForm({ ...form, targetRole: e.target.value })}>
+                  {["all", "student", "faculty", "hod", "director", "admin"].map(role => (
+                    <MenuItem key={role} value={role}>{role.toUpperCase()}</MenuItem>
+                  ))}
+                </TextField>
+                <TextField label="Attachment link (HTTPS)" type="url" value={form.attachmentUrl || ""}
+                  inputProps={{ pattern: "https://.+" }}
+                  onChange={e => setForm({ ...form, attachmentUrl: e.target.value })} />
                 <FormControlLabel
                   control={
                     <Checkbox
@@ -264,7 +269,7 @@ export default function Notices() {
             <DialogActions>
               <Button onClick={() => setOpenModal(false)}>Cancel</Button>
               <Button type="submit" variant="contained" disabled={submitting}>
-                {submitting ? "Posting..." : "Post Notice"}
+                {submitting ? "Saving…" : "Save notice"}
               </Button>
             </DialogActions>
           </form>

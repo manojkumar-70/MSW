@@ -1,3 +1,4 @@
+import { staff, ownOrStaff } from "../utils/access.js";
 import express from "express";
 import { protect } from "../controllers/authController.js";
 import {
@@ -10,8 +11,8 @@ import {
 const router = express.Router();
 
 router.use(protect);
-router.get("/students", getStudentsForAttendance);
-router.get("/student/:studentId", getStudentClassAttendance);
-router.route("/").get(getAttendanceHistory).post(saveClassAttendance);
+router.get("/students", staff, getStudentsForAttendance);
+router.get("/student/:studentId", ownOrStaff, getStudentClassAttendance);
+router.route("/").get(staff, getAttendanceHistory).post(staff, saveClassAttendance);
 
 export default router;

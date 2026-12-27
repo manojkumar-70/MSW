@@ -1,7 +1,6 @@
 import { randomBytes, createHash } from "crypto";
 import mongoose from "mongoose";
 import { encrypt, compare } from "../utils/passwordHelper.js";
-import logger from "../utils/logger.js";
 
 const { model, Schema } = mongoose;
 
@@ -61,8 +60,8 @@ const userSchema = new Schema({
     },
   },
   passwordChangedAt: Date,
-  passwordResetToken: String,
-  passwordResetExpires: Date,
+  passwordResetToken: { type: String, select: false },
+  passwordResetExpires: { type: Date, select: false },
 });
 
 // 🔑 Hash password before save
@@ -116,10 +115,6 @@ userSchema.methods.createPasswordResetToken = function () {
     .update(resetToken)
     .digest("hex");
 
-  logger.debug("Password reset token generated", {
-    resetToken,
-    passwordResetToken: this.passwordResetToken,
-  });
 
   this.passwordResetExpires = Date.now() + 10 * 60 * 1000; // 10 minutes expiry
 

@@ -12,8 +12,8 @@ const handleValidationErrorDB = (err) => {
   return new AppError(message, 400);
 };
 
-const handleDuplicateFieldsDB = (err) => {
-  const message = `Duplicate field value : ${err.keyValue.name}. Please use another value!`;
+const handleDuplicateFieldsDB = () => {
+  const message = "A record with these details already exists.";
   return new AppError(message, 400);
 };
 
@@ -62,17 +62,17 @@ export default (err, req, res, next) => {
   err.statusCode = err.statusCode || 500;
   err.status = err.status || "error";
 
+  if (err.name === "TokenExpiredError") err = handleJWTExpiredError();
+  if (err.name === "JsonWebTokenError") err = handleJWTError();
   if (process.env.NODE_ENV === "development") {
     sendErrorDev(err, res);
-  } else if (process.env.NODE_ENV === "production") {
+  } else {
     let error = { ...err };
     error.message = err.message;
 
     if (err.name === "CastError") error = handleCastErrorDB(error);
     if (err.code === 11000) error = handleDuplicateFieldsDB(error);
     if (err.name === "ValidationError") error = handleValidationErrorDB(error);
-    if (err.name === "JsonWebTokenError") error = handleJWTError();
-    if (err.name === "TokenExpiredError") error = handleJWTExpiredError();
     if (err.name === "UnauthorizedError") error = handleUnauthorizedError();
 
     sendErrorProd(error, res);

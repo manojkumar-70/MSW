@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Fee from "../models/Fee.js";
 import catchAsync from "../utils/catchAsync.js";
 import AppError from "../utils/appError.js";
@@ -28,14 +29,11 @@ export const createFee = catchAsync(async (req, res, next) => {
 });
 
 export const payFee = catchAsync(async (req, res, next) => {
-  const fee = await Fee.findById(req.params.id);
-  if (!fee) return next(new AppError("Fee record not found", 404));
-  if (fee.status === "Paid") return next(new AppError("Fee is already paid", 400));
-
-  fee.status = "Paid";
-  fee.transactionId = `TXN-${Date.now()}`;
-  fee.paidAt = new Date();
-  await fee.save();
-
+  const fee = await Fee.findOneAndUpdate(
+    { _id: req.params.id, studentEmail: req.user.email.toLowerCase(), status: "Pending" },
+    { status: "Paid", transactionId: `TXN-${randomUUID()}`, paidAt: new Date() },
+    { new: true, runValidators: true }
+  );
+  if (!fee) return next(new AppError("No pending fee found for your account", 404));
   res.status(200).json({ status: "success", data: { fee } });
 });

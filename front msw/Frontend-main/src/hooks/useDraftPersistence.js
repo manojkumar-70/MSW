@@ -117,11 +117,17 @@ export default function useDraftPersistence({
   );
 
   const clearDraft = useCallback(() => {
+    clearTimeout(timerRef.current);
+    latestPayloadRef.current = null;
     localStorage.removeItem(localKey);
+    if (enableServerSync && enablePersistence && formType) {
+      api.delete(`/forms/drafts/${formType}`, { params: { scopeId } })
+        .catch(() => setSyncState("error"));
+    }
     setHasLocalDraft(false);
     setLastSavedAt(null);
     setSyncState("idle");
-  }, [localKey]);
+  }, [localKey, enableServerSync, enablePersistence, formType, scopeId]);
 
   const forceSync = useCallback(async () => {
     if (!latestPayloadRef.current) return;

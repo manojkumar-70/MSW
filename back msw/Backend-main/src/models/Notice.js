@@ -19,7 +19,7 @@ const noticeSchema = new mongoose.Schema(
     },
     targetRole: {
       type: String,
-      enum: ["all", "student", "faculty", "admin"],
+      enum: ["all", "student", "faculty", "admin", "hod", "director"],
       default: "all",
     },
     isPinned: {

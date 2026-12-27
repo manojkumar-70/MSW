@@ -1,11 +1,15 @@
-import axios from "axios";
+import api from "./utils/axios";
 import { BASE_URL } from "./config";
 import trackedFetch from "./utils/trackedFetch";
+
+export function safeReturnPath(path) {
+  return typeof path === "string" && /^\/(?![/\\])/.test(path) ? path : "/";
+}
 
 export const loginCall = async (userCredential, dispatch) => {
   dispatch({ type: "LOGIN_START" });
   try {
-    const res = await axios.post(`${BASE_URL}/users/login`, userCredential);
+    const res = await api.post("/users/login", userCredential);
     
     if (userCredential.college) {
       localStorage.setItem("selectedCollege", userCredential.college);
@@ -14,8 +18,6 @@ export const loginCall = async (userCredential, dispatch) => {
     // Store the token in localStorage
     if (res.data.token) {
       localStorage.setItem("token", res.data.token);
-      // Set the Authorization header for future requests
-      axios.defaults.headers.common["Authorization"] = `Bearer ${res.data.token}`;
     }
     
     dispatch({ type: "LOGIN_SUCCESS", payload: res.data.data.user });
@@ -38,6 +40,7 @@ export async function askRag(question) {
   };
   const res = await trackedFetch(url, {
     method: "POST",
+    signal: AbortSignal.timeout(30000),
     headers,
     body: JSON.stringify({ question }),
   });

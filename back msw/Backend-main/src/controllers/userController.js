@@ -3,8 +3,6 @@ import catchAsync from "../utils/catchAsync.js";
 import AppError from "../utils/appError.js";
 import Role from "../models/Role.js";
 import logger from "../utils/logger.js";
-import bcrypt from "bcrypt";
-import { encrypt, compare } from "../utils/passwordHelper.js";
 import mongoose from "mongoose";
 import { createHash } from "crypto";
 
@@ -27,20 +25,20 @@ export const getAllUsers = catchAsync(async (req, res, next) => {
     filter.role = roleDoc._id;
   }
 
-  // Get all users with profile data
-  const users = await User.find(filter)
-    .populate("role")
-    .lean();
-
-  if (users.length === 0) {
-    return res.status(200).json({
-      status: "success",
-      results: 0,
-      data: {
-        users: [],
-      },
-    });
+  const page = Math.min(10000, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const limit = Math.min(500, Math.max(1, parseInt(req.query.limit, 10) || 100));
+  if (req.user.roleName === "student") {
+    const [users, total] = await Promise.all([
+      User.find({ status: "active" }).select("name avatar roleName").sort({ _id: 1 })
+        .skip((page - 1) * limit).limit(limit).lean(),
+      User.countDocuments({ status: "active" }),
+    ]);
+    return res.json({ status: "success", data: { users }, pagination: { page, limit, totalPages: Math.ceil(total / limit) } });
   }
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ _id: 1 }).skip((page - 1) * limit).limit(limit).populate("role").lean(),
+    User.countDocuments(filter),
+  ]);
 
   // Get all user IDs
   const userIds = users.map(user => user._id);
@@ -88,24 +86,32 @@ export const getAllUsers = catchAsync(async (req, res, next) => {
   return res.status(200).json({
     status: "success",
     results: enhancedUsers.length,
+    pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
     data: {
       users: enhancedUsers,
     },
   });
 });
 
-// Get user by ID (not yet implemented, could return an error or be defined later)
-export function getUser(req, res) {
-  res.status(500).json({
-    status: "error",
-    message: "This route is not yet defined!!",
-  });
-}
+export const getUser = catchAsync(async (req, res, next) => {
+  const user = await User.findById(req.params.id)
+    .select("name email phone avatar role roleName status profile").populate("role", "name").lean();
+  if (!user) return next(new AppError("User not found", 404));
+  if (req.query.includeProfiles === "true") {
+    const model = user.roleName === "student" ? "StudentProfile" :
+      user.roleName === "faculty" ? "FacultyProfile" : null;
+    if (model) {
+      const profile = await mongoose.model(model).findOne({ userId: user._id })
+        .select("department sem usn cabin photo -_id").lean();
+      Object.assign(user, profile);
+    }
+  }
+  res.json({ status: "success", data: { user } });
+});
 
 // Create a new user
 export async function createUser(req, res, next) {
   try {
-    console.log("Received Data:", req.body); // Debugging log
 
     const { name, email, phone, avatar, role, roleName, profile, password, passwordConfirm } = req.body;
 
@@ -125,8 +131,8 @@ export async function createUser(req, res, next) {
       email,
       phone,
       avatar,
-      role,
-      roleName,
+      role: roleDoc._id,
+      roleName: roleDoc.name,
       profile,
       password,
       passwordConfirm,
@@ -143,27 +149,24 @@ export async function createUser(req, res, next) {
       },
     });
   } catch (err) {
-    console.error("Error in createUser:", err);
-    next(new AppError(err.message || "Error creating user", 500));
+    // Let the centralized handler sanitize database errors.
+    next(err);
   }
 }
 
 // Update user details
 export const updateUser = catchAsync(async (req, res, next) => {
   const { id: userId } = req.params;
-  const { role, profileId } = req.body; // Extract profileId
+  const { role, roleName, profileId } = req.body; // Extract profileId
 
-  let updateData = { ...req.body };
-
-  // If role is being updated, fetch the new role name
-  if (role) {
-    const roleDoc =
-      (role ? await Role.findById(role).catch(() => null) : null) ||
-      (await Role.findOne({ name: roleName }));
-    if (!roleDoc) {
-      return next(new AppError("Invalid role ID", 400));
-    }
-    updateData.roleName = roleDoc.name; // Update roleName in DB
+  const fields = ["name", "email", "phone", "avatar", "status"];
+  const updateData = Object.fromEntries(fields.filter(key => Object.hasOwn(req.body, key))
+    .map(key => [key, req.body[key]]));
+  if (role || roleName) {
+    const roleDoc = roleName ? await Role.findOne({ name: roleName }) : await Role.findById(role);
+    if (!roleDoc) return next(new AppError("Invalid role", 400));
+    updateData.role = roleDoc._id;
+    updateData.roleName = roleDoc.name;
   }
 
   // Ensure profileId gets updated
@@ -233,13 +236,13 @@ export const getUserByUSN = async (req, res) => {
     res.json({ userId: user._id });
   } catch (error) {
     console.error("Error in getUserByUSN:", error);
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: "Unable to look up this student" });
   }
 };
 
 export const resetPassword = catchAsync(async (req, res, next) => {
   try {
-    const { currentPassword, newPassword, passwordConfirm, userId } = req.body;
+    const { currentPassword, newPassword, passwordConfirm } = req.body;
 
     // Check if passwords match
     if (newPassword !== passwordConfirm) {
@@ -247,7 +250,7 @@ export const resetPassword = catchAsync(async (req, res, next) => {
     }
 
     // Find user by ID and select password field
-    const user = await User.findById(userId).select("+password");
+    const user = await User.findById(req.user._id).select("+password");
     if (!user) {
       return next(new AppError("User not found", 404));
     }

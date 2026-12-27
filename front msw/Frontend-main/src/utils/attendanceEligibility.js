@@ -3,11 +3,14 @@
  * required to hit targetPercent (or classes safely skippable when already eligible).
  */
 export function computeAttendanceEligibility(attended, total, targetPercent = 75) {
+  if ([attended, total, targetPercent].some(value =>
+    !["number", "string"].includes(typeof value) || !String(value).trim()
+  )) return null;
   const a = Number(attended);
   const t = Number(total);
   const p = Number(targetPercent);
 
-  if (!Number.isFinite(a) || !Number.isFinite(t) || !Number.isFinite(p) || a < 0 || t <= 0 || a > t || p <= 0 || p > 100) {
+  if (!Number.isSafeInteger(a) || !Number.isSafeInteger(t) || !Number.isFinite(p) || a < 0 || t <= 0 || a > t || p <= 0 || p > 100) {
     return null;
   }
 
@@ -37,4 +40,19 @@ export function computeAttendanceEligibility(attended, total, targetPercent = 75
     classesNeeded,
     canSkip: 0,
   };
+}
+
+export function semesterTotalsFor(semester, name) {
+  let attended = 0;
+  let total = 0;
+  for (const month of semester?.months || []) {
+    for (const row of month?.subjects || []) {
+      if (!row || (name && row.subjectName !== name)) continue;
+      const counts = computeAttendanceEligibility(row.attendedClasses, row.totalClasses);
+      if (!counts) continue;
+      attended += counts.attended;
+      total += counts.total;
+    }
+  }
+  return { attended, total };
 }

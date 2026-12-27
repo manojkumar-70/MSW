@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -34,11 +35,11 @@ const TIME_SLOTS = [
 ];
 
 const SECTIONS = ["All", "A", "B", "C"];
-const CLASSES = ["All", "CSE", "ISE", "AIML", "AIDS", "ECE", "MBA", "MCA", "MSW"];
+const CLASSES = ["All", "MSW"];
 
 export default function TakeAttendance() {
   const { enqueueSnackbar } = useSnackbar();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" }));
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[0]);
   const [department, setDepartment] = useState("All");
   const [section, setSection] = useState("All");
@@ -48,26 +49,37 @@ export default function TakeAttendance() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [previous, setPrevious] = useState(null);
+
   useEffect(() => {
-    const fetchStudents = async () => {
-      try {
-        setLoading(true);
-        const res = await api.get("/class-attendance/students", { params: { section, department } });
-        const list = res.data?.data?.students || [];
-        setStudents(list);
-        const initial = {};
-        list.forEach((s) => {
-          initial[s._id] = "P";
-        });
-        setAttendanceMap(initial);
-      } catch {
-        setStudents([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStudents();
-  }, [section, department]);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setLoading(true);
+    setStudents([]);
+    setPrevious(null);
+    setAttendanceMap({});
+    setError("");
+    Promise.all([
+      api.get("/class-attendance/students", { params: { section, department }, signal }),
+      api.get("/class-attendance", { params: { section, date, timeSlot }, signal }),
+    ]).then(([roster, history]) => {
+      if (signal.aborted) return;
+      const list = roster.data.data.students;
+      const session = history.data.data.history[0];
+      const saved = new Map(session?.records.map(row => [row.student, row.status]));
+      setPrevious(session);
+      setSubject(session?.subject || "Social Work");
+      setStudents(list);
+      setAttendanceMap(Object.fromEntries(list.map(s => [s._id, saved.get(s._id) ?? "P"])));
+    }).catch(() => {
+      if (!signal.aborted) setError("Could not load the roster and attendance history.");
+    }).finally(() => {
+      if (!signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [section, department, date, timeSlot, revision]);
 
   const toggleStatus = (studentId, status) => {
     setAttendanceMap((prev) => ({ ...prev, [studentId]: status }));
@@ -92,6 +104,7 @@ export default function TakeAttendance() {
         status: attendanceMap[s._id] || "P",
       }));
       await api.post("/class-attendance", { date, timeSlot, section, subject, records });
+      setRevision(v => v + 1);
       enqueueSnackbar("Attendance saved successfully", { variant: "success" });
     } catch (err) {
       enqueueSnackbar(err?.response?.data?.message || "Failed to save attendance", { variant: "error" });
@@ -119,7 +132,7 @@ export default function TakeAttendance() {
             <Button variant="outlined" startIcon={<CheckCircleOutlineIcon />} onClick={markAllPresent} disabled={students.length === 0}>
               Mark All P
             </Button>
-            <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSave} disabled={saving || students.length === 0}>
+            <Button variant="contained" startIcon={<SaveIcon />} onClick={handleSave} disabled={saving || loading || !date || students.length === 0}>
               {saving ? "Saving..." : "Save Attendance"}
             </Button>
           </Stack>
@@ -159,7 +172,9 @@ export default function TakeAttendance() {
           </CardContent>
         </Card>
 
-        <Stack direction="row" spacing={1.5} mb={2}>
+        {error && <Alert severity="error" action={<Button onClick={() => setRevision(v => v + 1)}>Retry</Button>}>{error}</Alert>}
+        {previous && <Alert severity="info" sx={{ mb: 2 }}>Showing saved marks for {date}, {timeSlot}, section {section}. Saving updates this session.</Alert>}
+        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1.5} mb={2}>
           <Chip label={`Total: ${students.length}`} />
           <Chip label={`Present: ${presentCount}`} color="success" />
           <Chip label={`Absent: ${absentCount}`} color="error" />

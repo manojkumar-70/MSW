@@ -1,18 +1,19 @@
+import { literalSearch, noticeAudience, noticeFields } from "../utils/catalog.js";
 import Notice from "../models/Notice.js";
 import catchAsync from "../utils/catchAsync.js";
 import AppError from "../utils/appError.js";
 
 export const getAllNotices = catchAsync(async (req, res) => {
   const { category, search } = req.query;
-  const filter = {};
+  const filter = noticeAudience(req.user);
 
   if (category && category !== "All") {
     filter.category = category;
   }
   if (search) {
     filter.$or = [
-      { title: { $regex: search, $options: "i" } },
-      { description: { $regex: search, $options: "i" } },
+      { title: { $regex: literalSearch(search), $options: "i" } },
+      { description: { $regex: literalSearch(search), $options: "i" } },
     ];
   }
 
@@ -26,26 +27,17 @@ export const getAllNotices = catchAsync(async (req, res) => {
   });
 });
 
-export const createNotice = catchAsync(async (req, res, next) => {
-  const { title, description, category, targetRole, isPinned, attachmentUrl } = req.body;
-  if (!title || !description) {
-    return next(new AppError("Title and description are required", 400));
-  }
+export const createNotice = catchAsync(async (req, res) => {
+  const notice = await Notice.create({ ...noticeFields(req.body), createdBy: req.user._id });
+  res.status(201).json({ status: "success", data: { notice } });
+});
 
-  const notice = await Notice.create({
-    title,
-    description,
-    category,
-    targetRole,
-    isPinned: Boolean(isPinned),
-    attachmentUrl,
-    createdBy: req.user?._id,
+export const updateNotice = catchAsync(async (req, res, next) => {
+  const notice = await Notice.findByIdAndUpdate(req.params.id, noticeFields(req.body), {
+    new: true, runValidators: true,
   });
-
-  res.status(201).json({
-    status: "success",
-    data: { notice },
-  });
+  if (!notice) return next(new AppError("Notice not found", 404));
+  res.status(200).json({ status: "success", data: { notice } });
 });
 
 export const deleteNotice = catchAsync(async (req, res, next) => {

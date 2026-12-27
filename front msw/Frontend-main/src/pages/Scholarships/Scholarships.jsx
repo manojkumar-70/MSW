@@ -1,5 +1,7 @@
-import { useEffect, useState, useContext } from "react";
+import usePortalList from "../../hooks/usePortalList";
+import { useState, useContext } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -34,8 +36,6 @@ export default function Scholarships() {
   const { user } = useContext(AuthContext);
   const { enqueueSnackbar } = useSnackbar();
   const canManage = ["admin", "hod", "director"].includes(user?.roleName);
-  const [scholarships, setScholarships] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [openModal, setOpenModal] = useState(false);
@@ -65,36 +65,28 @@ export default function Scholarships() {
     }
   };
 
+  const changeStatus = async item => {
+    try {
+      const status = item.status === "Open" ? "Closed" : "Open";
+      await api.patch(`/scholarships/${item._id}`, { status });
+      fetchScholarships();
+    } catch (err) {
+      enqueueSnackbar(err.message, { variant: "error" });
+    }
+  };
+
   const handleDelete = async (id) => {
     try {
       await api.delete(`/scholarships/${id}`);
       enqueueSnackbar("Scholarship deleted", { variant: "success" });
-      setScholarships((prev) => prev.filter((s) => s._id !== id));
+      fetchScholarships();
     } catch {
       enqueueSnackbar("Failed to delete scholarship", { variant: "error" });
     }
   };
 
-  const fetchScholarships = async () => {
-    try {
-      setLoading(true);
-      const res = await api.get("/scholarships", {
-        params: {
-          status: statusFilter,
-          search: search.trim() || undefined,
-        },
-      });
-      setScholarships(res.data?.data?.scholarships || []);
-    } catch {
-      setScholarships([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchScholarships();
-  }, [statusFilter, search]);
+  const { items: scholarships, loading, error, refresh: fetchScholarships } =
+    usePortalList("/scholarships", "scholarships", { search, status: statusFilter });
 
   return (
     <Page title="Scholarships">
@@ -153,7 +145,9 @@ export default function Scholarships() {
           </CardContent>
         </Card>
 
-        {loading ? (
+        {error ? (
+          <Alert severity="error" action={<Button onClick={fetchScholarships}>Retry</Button>}>{error}</Alert>
+        ) : loading ? (
           <Box display="flex" justifyContent="center" py={6}>
             <CircularProgress />
           </Box>
@@ -196,7 +190,7 @@ export default function Scholarships() {
                         Deadline: {new Date(item.deadline).toLocaleDateString()}
                       </Typography>
                       <Stack direction="row" spacing={1} alignItems="center">
-                        {item.applyLink && user?.roleName === "student" && (
+                        {item.status === "Open" && /^https:\/\//i.test(item.applyLink) && user?.roleName === "student" && (
                           <Button
                             size="small"
                             variant="outlined"
@@ -209,9 +203,14 @@ export default function Scholarships() {
                           </Button>
                         )}
                         {canManage && (
-                          <IconButton size="small" color="error" onClick={() => handleDelete(item._id)}>
+                          <Stack direction="row">
+                          <Button size="small" onClick={() => changeStatus(item)}>
+                            {item.status === "Open" ? "Close" : "Reopen"}
+                          </Button>
+                          <IconButton aria-label="Delete scholarship" size="small" color="error" onClick={() => handleDelete(item._id)}>
                             <DeleteOutlineIcon fontSize="small" />
                           </IconButton>
+                          </Stack>
                         )}
                       </Stack>
                     </Stack>
@@ -232,7 +231,7 @@ export default function Scholarships() {
                 <TextField label="Amount (e.g., ₹25,000 / year)" required fullWidth value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
                 <TextField label="Eligibility Criteria" required fullWidth multiline rows={2} value={form.eligibility} onChange={(e) => setForm({ ...form, eligibility: e.target.value })} />
                 <TextField label="Deadline" type="date" required fullWidth InputLabelProps={{ shrink: true }} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} />
-                <TextField label="Application Link (optional)" fullWidth value={form.applyLink} onChange={(e) => setForm({ ...form, applyLink: e.target.value })} />
+                <TextField label="Application link (HTTPS, optional)" type="url" inputProps={{ pattern: "https://.+" }} fullWidth value={form.applyLink} onChange={(e) => setForm({ ...form, applyLink: e.target.value })} />
               </Stack>
             </DialogContent>
             <DialogActions>

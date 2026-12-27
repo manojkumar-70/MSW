@@ -1,7 +1,7 @@
 function toFinite(val) {
-  if (val === null || val === undefined || val === "") return null;
+  if (!["string", "number"].includes(typeof val) || !String(val).trim()) return null;
   const num = Number(String(val).trim());
-  return Number.isFinite(num) ? num : null;
+  return Number.isFinite(num) && num >= 0 ? num : null;
 }
 
 /**
@@ -11,16 +11,21 @@ function toFinite(val) {
 export function summarizeIatSubjects(subjects = [], maxPerTest = 50) {
   if (!Array.isArray(subjects) || subjects.length === 0) return null;
 
+  if (!Number.isFinite(maxPerTest) || maxPerTest <= 0) return null;
+
   let avgSum = 0;
   let avgCount = 0;
   const pendingTargets = [];
 
   for (const s of subjects) {
+    if (!s) continue;
     const m1 = toFinite(s.iat1);
     const m2 = toFinite(s.iat2);
     const storedAvg = toFinite(s.avg);
 
-    const subjectAvg = storedAvg ?? (m1 !== null && m2 !== null ? (m1 + m2) / 2 : m1 ?? m2);
+    if (m1 > maxPerTest || m2 > maxPerTest) continue;
+    const subjectAvg = m1 !== null && m2 !== null ? (m1 + m2) / 2 : m1 ?? m2 ?? storedAvg;
+    if (subjectAvg > maxPerTest) continue;
     if (subjectAvg !== null) {
       avgSum += subjectAvg;
       avgCount += 1;
@@ -64,15 +69,18 @@ export function summarizeExternalSubjects(subjects = []) {
   let failedCount = 0;
 
   for (const s of subjects) {
+    if (!s) continue;
     const intM = toFinite(s.internalMarks);
     const extM = toFinite(s.externalMarks);
-    const total = toFinite(s.total) ?? (intM !== null && extM !== null ? intM + extM : null);
-    if (total === null) continue;
+    const total = intM !== null && extM !== null ? intM + extM
+      : intM === null && extM === null ? toFinite(s.total) : null;
+    if (total === null || total > 100) continue;
 
     totalObtained += total;
     scoredCount += 1;
 
-    const isPass = s.result ? s.result === "PASS" : total >= 40;
+    const result = String(s.result ?? "").trim().toUpperCase();
+    const isPass = result ? result === "PASS" : total >= 40;
     if (isPass) passedCount += 1;
     else failedCount += 1;
   }
@@ -100,4 +108,16 @@ export function summarizeExternalSubjects(subjects = []) {
     failedCount,
     gradeLabel,
   };
+}
+
+export function semesterSubjects(records, semester) {
+  const rows = records?.find(row => row?.semester === semester)?.subjects;
+  if (!Array.isArray(rows)) return [];
+  const subjects = new Map();
+  rows.forEach((row, index) => {
+    if (!row) return;
+    const key = row.subjectCode || row.subjectName || index;
+    subjects.set(key, row);
+  });
+  return Array.from(subjects.values());
 }

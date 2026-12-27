@@ -5,9 +5,9 @@ import "dotenv/config";
 import campusBuddy from "./services/campusBuddy.js";
 
 const mongoUri = process.env.MONGODB_URI2 || process.env.MONGODB_URI;
-const mongoClient = mongoUri ? new MongoClient(mongoUri) : null;
+const mongoClient = mongoUri ? new MongoClient(mongoUri, { serverSelectionTimeoutMS: 4000, socketTimeoutMS: 6000 }) : null;
 const openai = process.env.OPENAI_API_KEY
-  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+  ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: 6000, maxRetries: 0 })
   : null;
 
 export async function semanticSearch(queryText) {
