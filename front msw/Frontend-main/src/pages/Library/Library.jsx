@@ -1,5 +1,6 @@
-import { useEffect, useState, useContext } from "react";
+import { useEffect, useState, useContext, useRef } from "react";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -10,8 +11,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
   Grid,
   InputAdornment,
+  InputLabel,
+  MenuItem,
+  Select,
   Stack,
   Tab,
   Tabs,
@@ -23,11 +28,14 @@ import SearchIcon from "@mui/icons-material/Search";
 import MenuBookOutlinedIcon from "@mui/icons-material/MenuBookOutlined";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import AddIcon from "@mui/icons-material/Add";
+import UploadFileIcon from "@mui/icons-material/UploadFile";
+import FlipCameraAndroidIcon from "@mui/icons-material/FlipCameraAndroid";
 import { useSnackbar } from "notistack";
 import { BrowserMultiFormatReader } from "@zxing/browser";
 import Page from "../../components/Page";
 import api from "../../utils/axios";
 import { AuthContext } from "../../context/AuthContext";
+import { formatCameraError, matchScannedBook } from "../../utils/libraryScanner";
 
 export default function Library() {
   const { user } = useContext(AuthContext);
@@ -41,6 +49,12 @@ export default function Library() {
   const [search, setSearch] = useState("");
   const [scanCode, setScanCode] = useState("");
   const [openCamera, setOpenCamera] = useState(false);
+  const [videoEl, setVideoEl] = useState(null);
+  const [cameras, setCameras] = useState([]);
+  const [selectedCameraId, setSelectedCameraId] = useState("");
+  const [cameraStatus, setCameraStatus] = useState("idle");
+  const [cameraError, setCameraError] = useState("");
+  const [retryCounter, setRetryCounter] = useState(0);
   const [openAddBook, setOpenAddBook] = useState(false);
   const [issueBookTarget, setIssueBookTarget] = useState(null);
   const [bookForm, setBookForm] = useState({ title: "", author: "", isbn: "", category: "Social Work", totalCopies: 1 });
@@ -114,11 +128,9 @@ export default function Library() {
   };
 
   const processScannedCode = (rawCode) => {
-    const code = rawCode.trim();
+    const code = String(rawCode || "").trim();
     if (!code) return;
-    const matchedBook = books.find(
-      (b) => b.isbn?.toLowerCase() === code.toLowerCase() || b._id === code
-    );
+    const matchedBook = matchScannedBook(books, code);
     if (!matchedBook) {
       setBookForm({ title: "", author: "", isbn: code, category: "Social Work", totalCopies: 1 });
       setOpenAddBook(true);
@@ -134,39 +146,141 @@ export default function Library() {
     setScanCode("");
   };
 
+  const processScanRef = useRef(processScannedCode);
+  processScanRef.current = processScannedCode;
+
   const handleScanSubmit = (e) => {
     e.preventDefault();
     processScannedCode(scanCode);
   };
 
+  const stopMediaStream = (stream) => {
+    if (!stream) return;
+    stream.getTracks().forEach((track) => {
+      try {
+        track.stop();
+      } catch {
+        // Ignore already-stopped track errors
+      }
+    });
+  };
+
+  const handleImageScanUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const imageUrl = URL.createObjectURL(file);
+    try {
+      const codeReader = new BrowserMultiFormatReader();
+      const result = await codeReader.decodeFromImageUrl(imageUrl);
+      if (result) {
+        setOpenCamera(false);
+        processScanRef.current(result.getText());
+      }
+    } catch {
+      enqueueSnackbar("Could not detect a barcode or QR code in that image. Try a clearer photo.", {
+        variant: "warning",
+      });
+    } finally {
+      URL.revokeObjectURL(imageUrl);
+    }
+  };
+
   useEffect(() => {
-    if (!openCamera) return;
+    if (!openCamera || !videoEl) return;
+
+    let cancelled = false;
+    let handledScan = false;
+    let activeStream = null;
+    let controls = null;
     const codeReader = new BrowserMultiFormatReader();
-    let controls;
 
     const startCamera = async () => {
+      setCameraStatus("starting");
+      setCameraError("");
+
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        setCameraStatus("error");
+        setCameraError(formatCameraError(null, typeof window !== "undefined" ? window.isSecureContext : true));
+        return;
+      }
+
       try {
-        const video = document.getElementById("library-scanner-video");
-        if (!video) return;
-        controls = await codeReader.decodeFromVideoDevice(undefined, video, (result) => {
-          if (result) {
+        const primaryConstraints = selectedCameraId
+          ? { video: { deviceId: { exact: selectedCameraId } }, audio: false }
+          : { video: { facingMode: { ideal: "environment" } }, audio: false };
+
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
+        } catch (constraintErr) {
+          if (selectedCameraId || constraintErr?.name === "NotAllowedError" || constraintErr?.name === "PermissionDeniedError") {
+            throw constraintErr;
+          }
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+
+        if (cancelled) {
+          stopMediaStream(stream);
+          return;
+        }
+
+        activeStream = stream;
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+
+        try {
+          const allDevices = await navigator.mediaDevices.enumerateDevices();
+          const videoDevices = allDevices.filter((d) => d.kind === "videoinput");
+          if (!cancelled) {
+            setCameras(videoDevices);
+          }
+        } catch {
+          // Optional camera list enumeration failed; stream can still proceed
+        }
+
+        controls = await codeReader.decodeFromStream(stream, videoEl, (result) => {
+          if (result && !handledScan && !cancelled) {
+            handledScan = true;
             const text = result.getText();
             if (controls) controls.stop();
+            stopMediaStream(activeStream);
             setOpenCamera(false);
-            processScannedCode(text);
+            processScanRef.current(text);
           }
         });
-      } catch {
-        enqueueSnackbar("Unable to access camera. Check browser permissions.", { variant: "error" });
-        setOpenCamera(false);
+
+        if (!cancelled) {
+          setCameraStatus("active");
+        } else if (controls) {
+          controls.stop();
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCameraStatus("error");
+          setCameraError(formatCameraError(err, typeof window !== "undefined" ? window.isSecureContext : true));
+        }
       }
     };
 
     startCamera();
+
     return () => {
-      if (controls) controls.stop();
+      cancelled = true;
+      if (controls) {
+        try {
+          controls.stop();
+        } catch {
+          // Ignore stop cleanup errors
+        }
+      }
+      stopMediaStream(activeStream);
+      if (videoEl) {
+        videoEl.srcObject = null;
+      }
     };
-  }, [openCamera]);
+  }, [openCamera, videoEl, selectedCameraId, retryCounter]);
 
   return (
     <Page title="Library">
@@ -344,14 +458,100 @@ export default function Library() {
           </Stack>
         )}
 
-        <Dialog open={openCamera} onClose={() => setOpenCamera(false)} fullWidth maxWidth="xs">
+        <Dialog
+          open={openCamera}
+          onClose={() => setOpenCamera(false)}
+          fullWidth
+          maxWidth="xs"
+        >
           <DialogTitle>Scan Book Barcode / QR</DialogTitle>
           <DialogContent>
-            <Box sx={{ width: "100%", borderRadius: 2, overflow: "hidden", bgcolor: "black" }}>
-              <video id="library-scanner-video" style={{ width: "100%", display: "block" }} muted playsInline />
+            {cameraStatus === "error" && (
+              <Alert severity="warning" sx={{ mb: 1.5 }}>
+                {cameraError}
+              </Alert>
+            )}
+            <Box
+              sx={{
+                position: "relative",
+                width: "100%",
+                minHeight: 220,
+                borderRadius: 2,
+                overflow: "hidden",
+                bgcolor: "grey.900",
+                display: cameraStatus === "error" ? "none" : "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <video
+                ref={setVideoEl}
+                autoPlay
+                muted
+                playsInline
+                style={{ width: "100%", maxHeight: 320, objectFit: "cover", display: "block" }}
+              />
+              {cameraStatus === "starting" && (
+                <Stack
+                  spacing={1}
+                  alignItems="center"
+                  sx={{ position: "absolute", inset: 0, justifyContent: "center", bgcolor: "rgba(0,0,0,0.55)", color: "common.white" }}
+                >
+                  <CircularProgress size={28} color="inherit" />
+                  <Typography variant="caption">Starting camera...</Typography>
+                </Stack>
+              )}
             </Box>
+
+            {cameras.length > 1 && cameraStatus !== "error" && (
+              <FormControl fullWidth size="small" sx={{ mt: 1.5 }}>
+                <InputLabel id="library-camera-select-label">Camera</InputLabel>
+                <Select
+                  labelId="library-camera-select-label"
+                  value={selectedCameraId}
+                  label="Camera"
+                  startAdornment={<FlipCameraAndroidIcon fontSize="small" sx={{ mr: 1, color: "text.secondary" }} />}
+                  onChange={(e) => setSelectedCameraId(e.target.value)}
+                >
+                  <MenuItem value="">Auto (Default / Rear Camera)</MenuItem>
+                  {cameras.map((cam, idx) => (
+                    <MenuItem key={cam.deviceId || idx} value={cam.deviceId}>
+                      {cam.label || `Camera ${idx + 1}`}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+
+            <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
+              <Button
+                component="label"
+                variant="outlined"
+                size="small"
+                startIcon={<UploadFileIcon />}
+                sx={{ textTransform: "none" }}
+              >
+                Upload Barcode / QR Image
+                <input type="file" accept="image/*" hidden onChange={handleImageScanUpload} />
+              </Button>
+              {cameraStatus === "error" && (
+                <Button
+                  size="small"
+                  variant="text"
+                  onClick={() => {
+                    setCameraStatus("starting");
+                    setCameraError("");
+                    setRetryCounter((c) => c + 1);
+                  }}
+                  sx={{ textTransform: "none" }}
+                >
+                  Retry Camera
+                </Button>
+              )}
+            </Stack>
+
             <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-              Point your camera at the book's ISBN barcode or QR code.
+              Point your camera at the book's ISBN barcode or QR code, or upload a photo if this device has no webcam.
             </Typography>
           </DialogContent>
           <DialogActions>
